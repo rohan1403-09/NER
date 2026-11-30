@@ -7,7 +7,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="style.css?v=dashboard-glass-live-2">
     <link rel="stylesheet" href="border-glow.css">
     <link rel="stylesheet" href="true-focus.css">
 </head>
@@ -88,13 +89,13 @@
         <section id="dashboardSection" class="dashboard-section" hidden>
 
             <header class="dashboard-header">
-                <a class="dashboard-brand" href="#dashboardHome" aria-label="NIR dashboard home">
+                <a class="dashboard-brand" href="#dashboardHome" aria-label="Trail Sense dashboard home">
                     <svg class="dashboard-logo" viewBox="0 0 72 54" aria-hidden="true">
-                        <circle cx="28" cy="8" r="7" fill="#e9703f"/>
-                        <path d="M2 50 24 20l9 11 13-20 24 39Z" fill="rgba(120,160,75,.55)" stroke="#cfe6a6" stroke-width="2.4" stroke-linejoin="round"/>
-                        <path d="m24 20 3 14M46 11l-5 18 8 21" fill="none" stroke="#cfe6a6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="28" cy="8" r="7" fill="#ffd166"/>
+                        <path d="M2 50 24 20l9 11 13-20 24 39Z" fill="rgba(79,170,219,.28)" stroke="#73d5ff" stroke-width="2.4" stroke-linejoin="round"/>
+                        <path d="m24 20 3 14M46 11l-5 18 8 21" fill="none" stroke="#bcecff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
-                    <span class="dashboard-brand-text"><strong>NIR</strong><small>Nature | Inform | Respond</small></span>
+                    <span class="dashboard-brand-text"><strong>Trail Sense</strong><small>Explore | Inform | Respond</small></span>
                 </a>
                 <p id="dashboardUser" class="dashboard-user" aria-live="polite"></p>
                 <button class="notification-button" type="button" aria-label="Notifications" aria-pressed="false">
@@ -106,17 +107,20 @@
             <section class="dashboard-intro" id="dashboardHome">
                 <p class="dashboard-eyebrow">A SAFER TOMORROW</p>
                 <h1 class="dashboard-heading">Stay Aware<br>Stay Prepared</h1>
-                <p class="dashboard-tagline">Real-time natural disaster alerts<br>for a safer you and a safer planet.</p>
+                <p class="dashboard-tagline">Real-time natural disaster alerts for a safer you and a safer planet.</p>
                 <p class="dashboard-script" aria-hidden="true">Safer Communities<br>Stronger Tomorrow</p>
             </section>
 
             <section class="location-search location-search-section" aria-label="Find a location">
                 <form id="locationForm" class="location-form">
+                    <span class="location-search-icon" aria-hidden="true">
+                        <svg class="icon" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+                    </span>
                     <input class="location-search-input" type="text" id="locationInput" name="location"
                            aria-label="Search location" placeholder="Search location, place or hazard..."
                            value="Ghaziabad, Uttar Pradesh" required>
                     <button class="search-button" type="submit" aria-label="Search location">
-                        <svg class="icon icon-solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 20.5 3.5 13 20.5l-2.2-7.3L3.5 11Z"/></svg>
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 14-7-5 14-2.3-5.2L5 12Z"/><path d="m11.7 13.8 4.4-4.4"/></svg>
                     </button>
                 </form>
                 <p id="locationError" class="form-error" role="alert" aria-live="polite" hidden></p>
@@ -131,10 +135,8 @@
                 <button id="mapFullscreenButton" class="map-fullscreen-button" type="button" aria-label="View map fullscreen">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path d="M9.5 12h5"/></svg>
                 </button>
-                <iframe id="map" class="map-frame" title="Map of the selected location"
-                        src="https://maps.google.com/maps?q=Ghaziabad%2C%20Uttar%20Pradesh&t=m&z=11&output=embed"
-                        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-                <p id="mapStatus" class="map-status" aria-live="polite">Search a location to load live risk.</p>
+                <div id="map" class="map-frame" role="application" aria-label="Interactive map showing live hazard regions"></div>
+                <p id="mapStatus" class="map-status" aria-live="polite">Live GIS layers loading…</p>
                 <ul class="map-legend" aria-label="Risk levels">
                     <li class="lg-high">High Risk</li>
                     <li class="lg-moderate">Moderate</li>
@@ -163,13 +165,17 @@
                     <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.4"/><path d="m5 17 4.5-4.5 3 3 2.5-2.5 4 4"/></svg></span>
                     Upload Photo/Video
                 </button>
-                <input id="uploadPhotoInput" type="file" accept="image/*,video/*" hidden>
             </section>
 
             <section class="notification notification-section" aria-label="Current conditions">
                 <button class="notification-button condition-notification-button" type="button" aria-pressed="false">Nearby Alert</button>
-                <p class="alert-message">Real-time natural disaster alerts</p>
+                <p class="alert-message">Live environmental conditions</p>
                 <p class="safety-message">Stay cautious and follow local authorities.</p>
+                <p id="liveStatus" class="live-status" data-state="connecting" role="status" aria-live="polite">
+                    <span class="live-status-dot" aria-hidden="true"></span>
+                    <span id="liveStatusText">Waiting for live connection…</span>
+                </p>
+                <p id="liveUpdatedAt" class="live-updated" aria-live="polite">Weather and alert updates will appear here.</p>
                 <div class="condition-readings">
                     <span class="rainfall-value"><b class="rainfall-label">PRECIPITATION</b><b id="rainfallReading" class="rainfall-reading">—</b></span>
                     <span class="soil-moisture-value"><b class="soil-moisture-label">SOIL MOISTURE</b><b id="soilMoistureReading" class="soil-moisture-reading">—</b></span>
@@ -237,9 +243,10 @@
     <script src="app.js?v=email-auth-2" defer></script>
     <script src="https://unpkg.com/react@18/umd/react.production.min.js" defer crossorigin></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" defer crossorigin></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="otp-react.js?v=1" defer></script>
     <script src="otp.js?v=email-auth-2" defer></script>
-    <script src="dashboard.js" defer></script>
+    <script src="dashboard.js?v=dashboard-glass-live-4" defer></script>
     <script src="reports.js" defer></script>
     <script src="border-glow.js" defer></script>
     <script src="true-focus.js" defer></script>

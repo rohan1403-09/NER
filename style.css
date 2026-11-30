@@ -1,4 +1,4 @@
-  * {
+* {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
@@ -115,6 +115,23 @@ html::before {
 
 [hidden] {
     display: none !important;
+}
+
+.icon {
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.icon-solid {
+    fill: currentColor;
+    stroke: none;
 }
 
 .form-error {
@@ -265,36 +282,6 @@ html::before {
 .code-slots__success { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; border-radius: 12px; background: #f5f5f5; color: #18181b; pointer-events: none; }
 @keyframes code-slot-land { from { transform: translateY(8px) scale(.85); } to { transform: translateY(0) scale(1); } }
 @media (max-width: 400px) { .code-slots__slot { width: 42px; height: 50px; } }
-
-
-/* ==========================================================================
-   OTP DESIGN (added) — matches the glass style above
-
-   Option A: 6 separate digit boxes
-   <div class="otp-container">
-     <h2 class="otp-title">Enter your code</h2>
-     <p class="otp-text">We sent a 6-digit code to <strong>+91 98XXXXXX10</strong></p>
-     <div class="otp-boxes">
-       <input class="otp-input" type="text" inputmode="numeric"
-              autocomplete="one-time-code" maxlength="1" placeholder=" "
-              aria-label="Digit 1">
-       ... (6 inputs total)
-     </div>
-     <p class="form-error" hidden>That code is incorrect. Try again.</p>
-     <button class="verify-otp-button" type="button">Verify code</button>
-     <p class="otp-resend">
-       Didn't get it?
-       <button class="resend-otp-button" type="button" disabled>Resend code</button>
-       <span class="otp-timer">in 0:30</span>
-     </p>
-   </div>
-
-   Option B: keep your single .otp-input field and add the class
-   "otp-single" to it for a centered, spaced-out look.
-
-   Add .is-error or .is-success to .otp-boxes for those states.
-   ========================================================================== */
-
 .otp-container {
     width: 100%;
 }
@@ -564,3 +551,413 @@ html::before {
 .report-form .search-button:disabled { opacity: 0.5; cursor: not-allowed; }
 .report-check { font-size: 14px; color: rgba(255, 255, 255, 0.8); }
 #reportStatus { font-size: 14px; }
+
+
+/* ==========================================================================
+   LOGIN (email verification) screen - glass card  (NEW)
+   ========================================================================== */
+
+.login-section {
+    position: relative;
+    isolation: isolate;
+    width: min(502px, calc(100% - 32px));
+    margin: max(12vh, 90px) auto 40px;
+    padding: 28px 32px 32px;
+    text-align: center;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+/* Glass layer lives on a pseudo-element so the fixed "Back" button
+   is not trapped inside a backdrop-filter container */
+.login-section::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.10);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+}
+
+/* Back button - top-left of the screen */
+.login-section .login-back-button {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    font-size: 16px;
+}
+
+.login-section .login-back-button::before {
+    content: "\2190";           /* left arrow */
+    font-size: 18px;
+    line-height: 1;
+}
+
+/* Brand badge */
+.login-eyebrow {
+    display: inline-block;
+    padding: 6px 12px;
+    font-family: "Times New Roman", Georgia, serif;
+    font-size: 22px;
+    letter-spacing: 0.5px;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.login-title {
+    margin: 22px 0 6px;
+    font-family: "Manrope", system-ui, sans-serif;
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: #fff;
+}
+
+.login-description {
+    margin: 0 0 24px;
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+/* Form */
+.login-form {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+}
+
+.login-form label {
+    font-size: 16px;
+    margin-bottom: 2px;
+}
+
+.login-form #loginEmailInput {
+    height: 53px;
+    margin: 6px 0 0;
+    padding: 0 20px;
+    font-size: 17px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.login-form #loginEmailInput::placeholder {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* White Continue button */
+.login-form .login-submit-button {
+    width: 100%;
+    height: 53px;
+    margin-top: 20px;
+    padding: 0;
+    font-size: 17px;
+    color: #111;
+    background: #fff;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+.login-form .login-submit-button:hover {
+    background: #eee;
+}
+
+.login-form .form-error {
+    text-align: center;
+}
+
+@media (max-width: 480px) {
+    .login-section { padding: 24px 20px 28px; }
+    .login-title { font-size: 30px; }
+}
+
+/* ===========================================================================
+   TRAIL SENSE MAP-FIRST DASHBOARD
+   =========================================================================== */
+.dashboard-section {
+    --accent: #73d5ff;
+    --accent-strong: #38b8e8;
+    --glass: rgba(12, 24, 42, .68);
+    --glass-strong: rgba(9, 18, 33, .88);
+    --line: rgba(183, 222, 255, .26);
+    position: relative;
+    isolation: isolate;
+    width: min(100%, 1120px);
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: max(24px, env(safe-area-inset-top)) clamp(20px, 5vw, 68px) calc(112px + env(safe-area-inset-bottom));
+    overflow: hidden;
+    color: #f4f8ff;
+    font-family: "Manrope", system-ui, sans-serif;
+    background: rgba(8, 17, 31, .48);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+.dashboard-section::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, rgba(7, 16, 31, .48), rgba(5, 13, 27, .88) 78%), url("karsten-wurth-7BjhtdogU3A-unsplash.jpg") center/cover;
+}
+.dashboard-header { display: flex; align-items: center; gap: 14px; }
+.dashboard-brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.dashboard-logo { width: 57px; height: 43px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.3)); }
+.dashboard-brand-text { display: grid; line-height: 1; }
+.dashboard-brand-text strong { font-size: clamp(1.25rem, 3.5vw, 2rem); letter-spacing: -.07em; }
+.dashboard-brand-text small { margin-top: 6px; color: rgba(232,243,255,.72); font-size: 9px; letter-spacing: .18em; text-transform: uppercase; }
+.dashboard-user { display: block; max-width: 30%; margin-left: auto; overflow: hidden; color: rgba(236,246,255,.78); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-header > .notification-button { position: relative; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; color: #f4f8ff; border: 1px solid var(--line); border-radius: 50%; background: rgba(15, 29, 49, .62); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.notification-button .icon { width: 21px; height: 21px; }
+.notification-dot { display: none; position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border: 1px solid #0b1a2e; border-radius: 50%; background: #ff8b79; box-shadow: 0 0 12px rgba(255,139,121,.7); }
+.notification-dot.is-visible { display: block; }
+.dashboard-intro { position: relative; margin-top: clamp(34px, 6vw, 68px); max-width: 760px; }
+.dashboard-eyebrow { color: var(--accent); font-size: .75rem; letter-spacing: .27em; font-weight: 700; }
+.dashboard-heading { margin: 9px 0; font-size: clamp(2.65rem, 7vw, 4.65rem); line-height: .98; letter-spacing: -.075em; text-wrap: balance; }
+.dashboard-tagline { max-width: 360px; color: rgba(240,247,255,.8); font-size: clamp(.92rem, 2.4vw, 1.2rem); line-height: 1.5; }
+.dashboard-script { position: absolute; left: min(61vw, 535px); top: 44px; width: 180px; color: #bdeaff; font-family: Caveat, cursive; font-size: 1.5rem; line-height: .95; transform: rotate(-8deg); opacity: .9; }
+.location-search-section { margin-top: 26px; max-width: 860px; }
+.location-form { display: flex; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: rgba(12, 26, 45, .55); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 10px 34px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.08); }
+.location-search-icon { display: grid; place-items: center; width: 48px; color: var(--accent); }
+.location-search-icon .icon { width: 21px; height: 21px; }
+.location-search-input { min-width: 0; margin: 0; border: 0; border-radius: 0; padding: 17px 8px; background: transparent; font-size: 1rem; box-shadow: none; }
+.location-search-input:focus { background: transparent; box-shadow: none; }
+.location-form .search-button { width: 58px; min-height: 54px; align-self: stretch; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: rgba(115,213,255,.08); color: var(--accent); box-shadow: none; }
+.location-form .search-button:hover { background: rgba(115,213,255,.18); }
+.location-form .icon { width: 22px; height: 22px; }
+.map-card { position: relative; height: clamp(340px, 48vw, 560px); max-width: 860px; margin-top: 16px; overflow: hidden; border: 1px solid rgba(183,222,255,.36); border-radius: 22px; background: #111f31; box-shadow: 0 22px 54px rgba(0,0,0,.34); }
+.map-frame { width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 45%, #1c3048, #0d192a 76%); }
+.map-card .leaflet-container { font-family: "Manrope", system-ui, sans-serif; background: #111f31; }
+.map-tiles-standard { filter: grayscale(.72) saturate(.56) brightness(.56) contrast(1.08); }
+.map-tiles-satellite { filter: saturate(.62) brightness(.62) contrast(1.1); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #101d31; color: #f4f8ff; border: 1px solid var(--line); }
+.leaflet-popup-content { font-size: 12px; }
+.leaflet-control-zoom { overflow: hidden; border: 1px solid var(--line) !important; border-radius: 12px !important; box-shadow: 0 6px 18px rgba(0,0,0,.25) !important; }
+.leaflet-top.leaflet-right { top: 60px; right: 10px; }
+.leaflet-control-zoom a { color: #eaf6ff !important; background: rgba(10,22,39,.9) !important; border-color: var(--line) !important; }
+.leaflet-control-attribution { color: #dae9f7 !important; background: rgba(8,17,31,.72) !important; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.leaflet-control-attribution a { color: var(--accent) !important; }
+.map-controls { position: absolute; z-index: 700; top: 16px; left: 16px; display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 999px; background: rgba(8,19,34,.84); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 4px 16px rgba(0,0,0,.26); }
+.map-layer-button { padding: 9px 15px; border: 0; background: transparent; color: rgba(238,247,255,.75); font-family: inherit; font-size: .78rem; font-weight: 650; cursor: pointer; }
+.map-layer-button:hover { color: #fff; background: rgba(115,213,255,.1); }
+.map-layer-button.active { color: #061827; background: var(--accent); border-radius: 999px; }
+.map-fullscreen-button, .current-location-button { position: absolute; z-index: 700; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #eaf6ff; border: 1px solid var(--line); border-radius: 14px; background: rgba(8,19,34,.84); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; }
+.map-fullscreen-button { top: 16px; right: 16px; }
+.current-location-button { right: 16px; bottom: 70px; border-radius: 50%; }
+.map-fullscreen-button:hover, .current-location-button:hover { color: var(--accent); border-color: rgba(115,213,255,.7); }
+.map-fullscreen-button .icon, .current-location-button .icon { width: 22px; height: 22px; }
+.map-status { position: absolute; z-index: 700; bottom: 47px; left: 12px; max-width: min(65%, 390px); margin: 0; padding: 7px 10px; overflow: hidden; border: 1px solid rgba(183,222,255,.2); border-radius: 12px; background: rgba(8,17,31,.78); color: rgba(240,247,255,.92); font-size: .68rem; line-height: 1.35; text-overflow: ellipsis; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.map-legend { position: absolute; z-index: 700; bottom: 18px; left: 0; display: flex; justify-content: space-around; width: 100%; margin: 0; padding: 13px 10px 9px; color: #fff; list-style: none; background: linear-gradient(transparent, rgba(7,14,25,.86)); font-size: .72rem; font-weight: 700; pointer-events: none; }
+.map-legend li::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
+.lg-high { color: #ff9382; }.lg-moderate { color: #ffd166; }.lg-watch { color: #b5c8ff; }.lg-safe { color: #78d6ff; }
+.dashboard-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 860px; margin: 28px 0 22px; }
+.dashboard-actions button { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0; color: #edf6ff; border: 0; background: transparent; font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.action-icon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid var(--line); border-radius: 19px; background: rgba(13,27,46,.7); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px rgba(255,255,255,.1), 0 8px 22px rgba(0,0,0,.18); transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.action-icon .icon { width: 26px; height: 26px; color: var(--accent); }
+.dashboard-actions button:hover .action-icon { transform: translateY(-2px); border-color: rgba(115,213,255,.62); background: rgba(34,66,96,.72); }
+.notification-section, .weather-summary, .reports-section, .report-form { max-width: 860px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--glass); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 14px 36px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.06); }
+.notification-section { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; }
+.condition-notification-button { align-self: start; padding: 7px 11px; color: var(--accent); border: 1px solid rgba(115,213,255,.38); border-radius: 99px; background: rgba(115,213,255,.1); font-family: inherit; font-size: .7rem; font-weight: 750; }
+.alert-message { align-self: center; color: #f3f8ff; font-weight: 800; }
+.safety-message { grid-column: 1 / -1; color: rgba(233,243,255,.75); font-size: .82rem; }
+.live-status { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: rgba(224,239,255,.76); font-size: .75rem; }
+.live-status-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: #f6c66b; box-shadow: 0 0 10px rgba(246,198,107,.55); }
+.live-status[data-state="connected"] .live-status-dot { background: #73d5ff; box-shadow: 0 0 11px rgba(115,213,255,.7); animation: live-pulse 1.8s ease-in-out infinite; }
+.live-status[data-state="error"] .live-status-dot { background: #ff9382; box-shadow: 0 0 10px rgba(255,147,130,.55); }
+@keyframes live-pulse { 50% { box-shadow: 0 0 0 5px rgba(115,213,255,.1); } }
+.live-updated { grid-column: 1 / -1; color: rgba(214,230,248,.58); font-size: .68rem; font-variant-numeric: tabular-nums; }
+.condition-readings { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 9px; }
+.condition-readings span { flex: 1; min-width: 120px; display: grid; gap: 4px; padding: 10px; border: 1px solid rgba(183,222,255,.12); border-left: 2px solid var(--accent); border-radius: 9px; background: rgba(255,255,255,.045); }
+.condition-readings b:first-child { color: rgba(228,240,255,.62); font-size: .6rem; letter-spacing: .08em; }
+.condition-readings b:last-child { color: #f5f9ff; font-size: .9rem; }
+.risk-badge { grid-column: 1 / -1; margin: 4px 0 0; }
+.risk-badge[data-level="low"] { border-color: rgba(115,213,255,.55); color: #8ce0ff; }
+.alert-list { grid-column: 1 / -1; max-height: 180px; overflow: auto; margin: 0; padding: 0; }
+.alert-list li { margin: 7px 0; padding: 10px 12px; border: 1px solid rgba(183,222,255,.16); border-radius: 11px; background: rgba(255,255,255,.055); font-size: .8rem; line-height: 1.45; }
+.alert-list li[data-level="high"], .alert-list li[data-level="critical"] { border-color: rgba(255,147,130,.55); }
+.alert-list li[data-level="moderate"] { border-color: rgba(255,209,102,.48); }
+.alert-list .alert-empty { color: rgba(224,239,255,.62); font-style: italic; }
+.report-form, .weather-summary, .reports-section { margin-top: 16px; }
+.weather-summary, .reports-section { display: none; }
+.dashboard-nav { position: fixed; z-index: 1000; bottom: 0; left: 50%; display: grid; grid-template-columns: repeat(4, 1fr); width: min(1120px, 100%); padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); border: 1px solid rgba(183,222,255,.2); border-bottom: 0; border-radius: 18px 18px 0 0; background: rgba(7,16,30,.86); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 -12px 36px rgba(0,0,0,.22); }
+.dashboard-nav button { display: grid; justify-items: center; gap: 4px; color: rgba(224,239,255,.58); border: 0; background: transparent; font-family: inherit; font-size: .7rem; font-weight: 600; cursor: pointer; transition: color .15s ease; }
+.dashboard-nav .icon { width: 22px; height: 22px; }
+.dashboard-nav button.active, .dashboard-nav button:hover { color: var(--accent); }
+.dashboard-section :is(button, a, input, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#mapCard:fullscreen { width: 100vw; max-width: none; height: 100vh; border: 0; border-radius: 0; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-inline: 16px; }
+    .dashboard-script { display: none; }
+    .dashboard-heading { font-size: clamp(2.4rem, 10vw, 3.1rem); }
+    .dashboard-tagline br { display: none; }
+    .dashboard-user { max-width: 24%; font-size: .65rem; }
+    .dashboard-logo { width: 46px; height: 36px; }
+    .dashboard-brand { gap: 7px; }
+    .dashboard-brand-text small { font-size: 7px; letter-spacing: .12em; }
+    .map-card { height: 390px; border-radius: 18px; }
+    .map-controls { top: 12px; left: 12px; }
+    .map-layer-button { padding: 8px 10px; font-size: .7rem; }
+    .map-fullscreen-button { top: 12px; right: 12px; width: 40px; height: 40px; }
+    .map-legend { font-size: .62rem; }
+    .map-status { max-width: 72%; font-size: .62rem; }
+    .dashboard-actions { gap: 5px; margin-top: 22px; }
+    .dashboard-actions button { font-size: .66rem; }
+    .action-icon { width: 52px; height: 52px; border-radius: 16px; }
+    .notification-section, .report-form { padding: 14px; }
+    .notification-section { gap: 8px 10px; }
+}
+
+
+/* ==========================================================================
+   OTP VERIFICATION screen - glass card  (NEW)
+   ========================================================================== */
+
+.otp-section {
+    position: relative;
+    isolation: isolate;
+    width: min(550px, calc(100% - 32px));
+    margin: max(12vh, 90px) auto 40px;
+    padding: 28px 34px 30px;
+    text-align: center;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.otp-section::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.10);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+}
+
+/* Back button */
+.otp-section .login-back-button {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 18px;
+    font-size: 16px;
+}
+
+.otp-section .login-back-button::before {
+    content: "\2190";
+    font-size: 18px;
+    line-height: 1;
+}
+
+.otp-section .login-eyebrow {
+    margin-bottom: 0;
+}
+
+.otp-section .otp-heading {
+    margin: 22px 0 6px;
+    font-family: "Manrope", system-ui, sans-serif;
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: #fff;
+}
+
+.otp-section .otp-help {
+    margin: 0 0 28px;
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.65);
+    overflow-wrap: anywhere;
+}
+
+.otp-section .otp-form {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* 6 empty glass boxes spanning the card */
+.otp-section #reactCodeSlots {
+    width: 100%;
+}
+
+.otp-section .code-slots {
+    display: block;
+    width: 100%;
+    margin: 0 0 24px;
+}
+
+.otp-section .code-slots__row {
+    display: flex;
+    gap: 12px;
+}
+
+.otp-section .code-slots__slot {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    height: 70px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.otp-section .code-slots__slot.is-filled {
+    background: #f5f5f5;
+}
+
+/* White Verify button */
+.otp-section .verify-otp-button {
+    width: 100%;
+    height: 57px;
+    padding: 0;
+    font-size: 17px;
+    color: #111;
+    background: #fff;
+    border: 0;
+    border-radius: 12px;
+    box-shadow: none;
+}
+
+.otp-section .verify-otp-button:hover {
+    background: #eee;
+}
+
+.otp-section .form-error {
+    text-align: center;
+}
+
+/* "Didn't receive the code? Resend OTP" */
+.otp-section .otp-resend {
+    margin-top: 24px;
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.65);
+    text-align: center;
+}
+
+.otp-section .resend-otp-button {
+    font-size: 16px;
+}
+
+@media (max-width: 480px) {
+    .otp-section { padding: 24px 18px 26px; }
+    .otp-section .otp-heading { font-size: 30px; }
+    .otp-section .code-slots__row { gap: 8px; }
+    .otp-section .code-slots__slot { height: 54px; border-radius: 10px; }
+}

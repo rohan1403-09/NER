@@ -7,9 +7,9 @@ from urllib.parse import urlencode
 import httpx
 
 try:
-    from .core import (JWT_SECRET, PRODUCTION, fetch_json, haversine_km, now_ms, one, query, run)
+    from .core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms, one, query, run)
 except ImportError:
-    from core import (JWT_SECRET, PRODUCTION, fetch_json, haversine_km, now_ms, one, query, run)
+    from core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms, one, query, run)
 
 log = logging.getLogger("trailsense")
 
@@ -121,10 +121,20 @@ def _ua():
     return {"User-Agent": os.getenv("GEOCODER_USER_AGENT", "TrailSense/1.0"), "Accept-Language": "en"}
 
 def geocode(q):
-    """Nominatim (OpenStreetMap). Public instance allows ~1 request/second, so results are cached."""
+    """Try Nominatim first, then Open-Meteo geocoding if the primary provider is unavailable."""
     qs = urlencode({"format": "jsonv2", "limit": 5, "countrycodes": "in", "q": q})
-    rows = fetch_json("https://nominatim.openstreetmap.org/search?" + qs, _ua(), ttl=600)
-    return [{"name": r["display_name"], "lat": float(r["lat"]), "lon": float(r["lon"]), "type": r.get("type")} for r in rows]
+    try:
+        rows = fetch_json("https://nominatim.openstreetmap.org/search?" + qs, _ua(), ttl=600)
+        return [{"name": r["display_name"], "lat": float(r["lat"]), "lon": float(r["lon"]), "type": r.get("type")} for r in rows]
+    except UpstreamError:
+        fallback_qs = urlencode({"name": q, "count": 5, "language": "en", "format": "json", "countryCode": "IN"})
+        fallback = fetch_json("https://geocoding-api.open-meteo.com/v1/search?" + fallback_qs, ttl=600)
+        return [{
+            "name": ", ".join(filter(None, (r.get("name"), r.get("admin1"), r.get("country")))),
+            "lat": float(r["latitude"]),
+            "lon": float(r["longitude"]),
+            "type": r.get("feature_code")
+        } for r in fallback.get("results", [])]
 
 def reverse(lat, lon):
     r = fetch_json(f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lon}", _ua(), ttl=600)
@@ -169,6 +179,7 @@ def conditions(lat, lon):
     sm = soil[i]
     return {
         "temperature_c": d["current"].get("temperature_2m"),
+        "observed_at": d["current"].get("time"),
         "rainfall_mm_per_hr": d["current"].get("precipitation") or rain[i] or 0,
         "rain_24h": total(i - 23, i + 1), "rain_72h": total(i - 71, i + 1), "rain_next_24h": total(i + 1, i + 25),
         "soil_moisture_pct": None if sm is None else round(min(100, sm / 0.45 * 100)),

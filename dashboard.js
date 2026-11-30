@@ -1,105 +1,532 @@
-  (function () {
+(function () {
     const locationForm = document.getElementById("locationForm");
     const locationInput = document.getElementById("locationInput");
     const locationError = document.getElementById("locationError");
     const map = document.getElementById("map");
+    const mapCard = document.getElementById("mapCard");
+    const mapStatus = document.getElementById("mapStatus");
     const currentLocationBtn = document.getElementById("currentLocationBtn");
-    const rainfallEl = document.querySelector(".rainfall-reading");
-    const soilEl = document.querySelector(".soil-moisture-reading");
+    const rainfallEl = document.getElementById("rainfallReading");
+    const soilEl = document.getElementById("soilMoistureReading");
+    const temperatureEl = document.getElementById("temperatureReading");
     const alertList = document.getElementById("alertList");
     const riskBadge = document.getElementById("riskBadge");
+    const liveStatus = document.getElementById("liveStatus");
+    const liveStatusText = document.getElementById("liveStatusText");
+    const liveUpdatedAt = document.getElementById("liveUpdatedAt");
 
-    const MAP_BASE = "https://www.google.com/maps?q=";
+    const layerUrls = {
+        m: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        k: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        p: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+    };
+    const ALERT_REFRESH_MS = 60_000;
+    const WEATHER_REFRESH_MS = 10 * 60_000;
     let stream = null;
+    let liveMap;
+    let baseLayer;
+    let selectedMarker;
+    let userMarker;
+    let currentCoordinates = null;
+    let locationRevision = 0;
+    let alertsTimer;
+    let weatherTimer;
+    let gisLoading = false;
+    let weatherRequestId = 0;
+    let alertsRequestId = 0;
+    let tileStatus = "Map loading…";
+    let gisStatus = "GIS layers loading…";
+    let mapResizeObserver;
 
-    function showError(message) { locationError.textContent = message; locationError.hidden = false; }
-    function clearError() { locationError.textContent = ""; locationError.hidden = true; }
-    function showMap(q) { map.src = MAP_BASE + encodeURIComponent(q) + "&output=embed"; }
+    const hazardLayer = window.L ? L.layerGroup() : null;
+    const reportLayer = window.L ? L.layerGroup() : null;
 
-    // ---- live data ----
-    async function loadWeather(lat, lon) {
+    function showError(message) {
+        locationError.textContent = message;
+        locationError.hidden = false;
+    }
+
+    function clearError() {
+        locationError.textContent = "";
+        locationError.hidden = true;
+    }
+
+    function setLiveStatus(message, state) {
+        if (!liveStatus || !liveStatusText) return;
+        liveStatusText.textContent = message;
+        liveStatus.dataset.state = state;
+    }
+
+    function returnToLogin() {
+        try { sessionStorage.removeItem("token"); }
+        catch (error) { console.warn("Could not clear the expired session token.", error); }
+        if (stream) {
+            stream.close();
+            stream = null;
+        }
+        if (alertsTimer) window.clearInterval(alertsTimer);
+        if (weatherTimer) window.clearInterval(weatherTimer);
+        alertsTimer = null;
+        weatherTimer = null;
+        currentCoordinates = null;
+        document.getElementById("dashboardSection").hidden = true;
+        document.getElementById("loginSection").hidden = false;
+        const error = document.getElementById("loginError");
+        error.textContent = "Your sign-in expired. Enter your email to request a new verification code.";
+        error.hidden = false;
+        document.getElementById("loginEmailInput").focus();
+    }
+
+    function renderMapStatus() {
+        if (!mapStatus) return;
+        mapStatus.textContent = [tileStatus, gisStatus].filter(Boolean).join(" · ");
+    }
+
+    function initMap() {
+        if (!window.L || liveMap) return;
+        liveMap = L.map(map, { zoomControl: false, attributionControl: true }).setView([28.6692, 77.4538], 11);
+        liveMap.attributionControl.setPrefix(false);
+        L.control.zoom({ position: "topright" }).addTo(liveMap);
+        if (window.ResizeObserver) {
+            mapResizeObserver = new window.ResizeObserver(function () {
+                if (map.clientWidth && map.clientHeight) liveMap.invalidateSize({ pan: false });
+            });
+            mapResizeObserver.observe(mapCard);
+        }
+        hazardLayer.addTo(liveMap);
+        reportLayer.addTo(liveMap);
+        setBaseLayer("m");
+        loadHazardLayers();
+    }
+
+    function setBaseLayer(type) {
+        if (!liveMap || !window.L || !layerUrls[type]) return;
+        if (baseLayer) liveMap.removeLayer(baseLayer);
+        tileStatus = "Loading map tiles…";
+        const attribution = type === "m"
+            ? "© OpenStreetMap contributors"
+            : type === "p"
+                ? "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)"
+                : "Tiles © Esri";
+        const layer = L.tileLayer(layerUrls[type], {
+            maxZoom: type === "p" ? 17 : 19,
+            className: type === "k" ? "map-tiles-satellite" : "map-tiles-standard",
+            attribution: attribution
+        });
+        let loadedTiles = 0;
+        let failedTiles = 0;
+        baseLayer = layer;
+        layer.on("tileload", function () {
+            if (baseLayer !== layer) return;
+            loadedTiles += 1;
+            tileStatus = failedTiles ? "Map partly loaded · some tiles unavailable" : "Map tiles ready";
+            renderMapStatus();
+        });
+        layer.on("tileerror", function () {
+            if (baseLayer !== layer) return;
+            failedTiles += 1;
+            if (loadedTiles) tileStatus = "Map partly loaded · some tiles unavailable";
+            renderMapStatus();
+        });
+        layer.addTo(liveMap);
+        renderMapStatus();
+        window.setTimeout(function () {
+            if (baseLayer !== layer || loadedTiles) return;
+            if (type !== "m") {
+                tileStatus = "Layer unavailable · switching to road map";
+                document.querySelectorAll(".map-layer-button").forEach(function (button) {
+                    const active = button.dataset.mapType === "m";
+                    button.classList.toggle("active", active);
+                    button.setAttribute("aria-pressed", String(active));
+                });
+                renderMapStatus();
+                setBaseLayer("m");
+            } else {
+                tileStatus = "Map tiles unavailable · check your internet connection";
+                renderMapStatus();
+            }
+        }, 7000);
+    }
+
+    function showMap(point) {
+        initMap();
+        if (!liveMap || !point || point.some(Number.isNaN)) return;
+        liveMap.setView(point, 12);
+        if (selectedMarker) liveMap.removeLayer(selectedMarker);
+        selectedMarker = L.circleMarker(point, {
+            radius: 8,
+            color: "#f4fbff",
+            weight: 2,
+            fillColor: "#38b8e8",
+            fillOpacity: .96
+        }).bindTooltip("Selected area").addTo(liveMap);
+    }
+
+    function levelStyle(level) {
+        const colors = {
+            critical: "#ff6d78",
+            high: "#ff9382",
+            moderate: "#ffd166",
+            low: "#73d5ff"
+        };
+        const color = colors[String(level).toLowerCase()] || "#73d5ff";
+        return { color: color, fillColor: color, fillOpacity: .2, weight: 2 };
+    }
+
+    function addHazard(feature) {
+        if (!feature.geometry || !feature.geometry.coordinates) return;
+        const properties = feature.properties || {};
+        const [lon, lat] = feature.geometry.coordinates;
+        const level = properties.level || (properties.category === "landslide" ? "moderate" : "low");
+        const radius = Math.max(180, Number(properties.radius_km || .5) * 1000);
+        const popup = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = String(properties.title || "Reported hazard");
+        popup.append(title, document.createElement("br"), document.createTextNode(String(level).toUpperCase() + " risk region"));
+        L.circle([lat, lon], { radius: radius, ...levelStyle(level) }).bindPopup(popup).addTo(hazardLayer);
+    }
+
+    async function loadHazardLayers() {
+        if (!hazardLayer || !reportLayer || gisLoading) return;
+        gisLoading = true;
         try {
-            const d = await api("/api/weather/dashboard?lat=" + lat + "&lon=" + lon);
-            if (rainfallEl) rainfallEl.textContent = d.rainfallMmPerHr + " mm/hr";
-            if (soilEl) soilEl.textContent = d.soilMoisturePct == null ? "n/a" : d.soilMoisturePct + "%";
-            if (riskBadge) { riskBadge.textContent = "Landslide risk: " + d.risk.level.toUpperCase(); riskBadge.dataset.level = d.risk.level; }
-        } catch (e) { showError(e.message); }
+            const results = await Promise.all([
+                api("/api/gis/geojson/alerts"),
+                api("/api/gis/geojson/reports")
+            ]);
+            const alerts = results[0];
+            const reports = results[1];
+            hazardLayer.clearLayers();
+            reportLayer.clearLayers();
+            (alerts.features || []).forEach(addHazard);
+            (reports.features || []).forEach(function (feature) {
+                if (!feature.geometry || !feature.geometry.coordinates) return;
+                const [lon, lat] = feature.geometry.coordinates;
+                const marker = L.circleMarker([lat, lon], {
+                    radius: 5,
+                    color: "#eaf8ff",
+                    fillColor: "#38b8e8",
+                    fillOpacity: 1,
+                    weight: 2
+                });
+                const popup = document.createElement("span");
+                popup.textContent = "Verified community report: " + String(feature.properties.category || "hazard");
+                marker.bindPopup(popup);
+                marker.addTo(reportLayer);
+            });
+            const total = (alerts.features || []).length + (reports.features || []).length;
+            gisStatus = total
+                ? `${total} live GIS hazard area${total === 1 ? "" : "s"}`
+                : "No active GIS hazard areas";
+        } catch (error) {
+            gisStatus = "Live GIS layers unavailable";
+        } finally {
+            gisLoading = false;
+            renderMapStatus();
+        }
     }
 
-    function addAlert(a, prepend) {
+    function displayTime(value) {
+        const date = value ? new Date(value) : new Date();
+        return Number.isNaN(date.getTime())
+            ? new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    async function loadWeather(lat, lon, revision) {
+        const requestId = ++weatherRequestId;
+        try {
+            const data = await api("/api/weather/dashboard?lat=" + lat + "&lon=" + lon);
+            if (revision !== locationRevision || requestId !== weatherRequestId) return;
+            if (rainfallEl) rainfallEl.textContent = data.rainfallMmPerHr == null ? "n/a" : data.rainfallMmPerHr + " mm/hr";
+            if (soilEl) soilEl.textContent = data.soilMoisturePct == null ? "n/a" : data.soilMoisturePct + "%";
+            if (temperatureEl) temperatureEl.textContent = data.temperatureC == null ? "n/a" : data.temperatureC + "°C";
+            if (riskBadge) {
+                const risk = data.risk || {};
+                riskBadge.textContent = "Landslide risk: " + String(risk.level || "unknown").toUpperCase() +
+                    (risk.score == null ? "" : " · " + risk.score + "/100");
+                riskBadge.dataset.level = risk.level || "unknown";
+            }
+            if (liveUpdatedAt) {
+                liveUpdatedAt.textContent = "Weather observed " + displayTime(data.observedAt) +
+                    " · refreshed " + displayTime();
+            }
+        } catch (error) {
+            if (revision === locationRevision && requestId === weatherRequestId && liveUpdatedAt) {
+                liveUpdatedAt.textContent = "Weather unavailable: " + error.message;
+            }
+        }
+    }
+
+    function addAlert(alert, prepend) {
         if (!alertList) return;
-        const li = document.createElement("li");
-        li.dataset.level = a.level;
-        const strong = document.createElement("strong");
-        strong.textContent = "[" + String(a.level).toUpperCase() + "] " + a.title;
-        const p = document.createElement("span");
-        p.textContent = a.body ? " - " + a.body : "";
-        li.append(strong, p);                       // textContent only, so alert text can never inject HTML
-        if (prepend) alertList.prepend(li); else alertList.append(li);
+        const alertId = alert.id == null ? "" : String(alert.id);
+        if (alertId && Array.from(alertList.children).some(function (item) { return item.dataset.alertId === alertId; })) return;
+
+        const empty = alertList.querySelector(".alert-empty");
+        if (empty) empty.remove();
+        const item = document.createElement("li");
+        item.dataset.level = alert.level || "info";
+        if (alertId) item.dataset.alertId = alertId;
+        const title = document.createElement("strong");
+        title.textContent = "[" + String(alert.level || "info").toUpperCase() + "] " + String(alert.title || "New alert");
+        const body = document.createElement("span");
+        body.textContent = alert.body ? " — " + alert.body : "";
+        item.append(title, body);
+        if (prepend) alertList.prepend(item); else alertList.append(item);
+        while (alertList.children.length > 20) alertList.lastElementChild.remove();
     }
 
-    async function loadAlerts(lat, lon) {
+    async function loadAlerts(lat, lon, revision) {
+        const requestId = ++alertsRequestId;
         try {
             const rows = await api("/api/alerts?lat=" + lat + "&lon=" + lon);
-            if (alertList) alertList.textContent = "";
-            rows.forEach(function (a) { addAlert(a, false); });
-        } catch (e) { /* alerts are optional on first paint */ }
+            if (revision !== locationRevision || requestId !== alertsRequestId) return;
+            alertList.textContent = "";
+            if (!rows.length) {
+                const empty = document.createElement("li");
+                empty.className = "alert-empty";
+                empty.textContent = "No active alerts in this area.";
+                alertList.appendChild(empty);
+                return;
+            }
+            rows.forEach(function (alert) { addAlert(alert, false); });
+        } catch (error) {
+            if (revision === locationRevision && requestId === alertsRequestId) {
+                const empty = document.createElement("li");
+                empty.className = "alert-empty";
+                empty.textContent = "Unable to load alerts. Live updates will reconnect automatically.";
+                alertList.replaceChildren(empty);
+            }
+        }
+    }
+
+    async function refreshData(includeWeather) {
+        if (!currentCoordinates) {
+            setLiveStatus("Choose a location to load live conditions.", "error");
+            return;
+        }
+        const location = currentCoordinates;
+        const revision = locationRevision;
+        const requests = [
+            loadAlerts(location.lat, location.lon, revision),
+            loadHazardLayers()
+        ];
+        if (includeWeather) requests.push(loadWeather(location.lat, location.lon, revision));
+        await Promise.all(requests);
+    }
+
+    function startRefreshers() {
+        if (!alertsTimer) {
+            alertsTimer = window.setInterval(function () {
+                if (document.visibilityState !== "visible" || !currentCoordinates) return;
+                refreshData(false);
+            }, ALERT_REFRESH_MS);
+        }
+        if (!weatherTimer) {
+            weatherTimer = window.setInterval(function () {
+                if (document.visibilityState !== "visible" || !currentCoordinates) return;
+                const location = currentCoordinates;
+                loadWeather(location.lat, location.lon, locationRevision);
+            }, WEATHER_REFRESH_MS);
+        }
+    }
+
+    function updateLocation(lat, lon, addUserMarker) {
+        currentCoordinates = { lat: Number(lat), lon: Number(lon) };
+        locationRevision += 1;
+        showMap([currentCoordinates.lat, currentCoordinates.lon]);
+        if (addUserMarker && liveMap) {
+            if (userMarker) liveMap.removeLayer(userMarker);
+            userMarker = L.circle([currentCoordinates.lat, currentCoordinates.lon], {
+                radius: 250,
+                color: "#73d5ff",
+                fillColor: "#38b8e8",
+                fillOpacity: .16,
+                weight: 2
+            }).bindTooltip("You are here").addTo(liveMap);
+        }
+        if (liveMap) window.setTimeout(function () { liveMap.invalidateSize(); }, 80);
+        if (!stream || stream.readyState !== EventSource.OPEN) {
+            setLiveStatus("Loading live alerts and local weather…", "connecting");
+        }
+        refreshData(true);
+        startRefreshers();
     }
 
     function openStream() {
-        if (stream) return;
+        if (stream || !window.EventSource) {
+            if (!window.EventSource) setLiveStatus("Live alerts are not supported by this browser.", "error");
+            return;
+        }
         stream = new EventSource(window.API_BASE + "/api/alerts/stream");
-        stream.onmessage = function (ev) { try { addAlert(JSON.parse(ev.data), true); } catch (e) {} };
+        stream.onopen = function () { setLiveStatus("Live alerts connected", "connected"); };
+        stream.onmessage = function (event) {
+            try {
+                const alert = JSON.parse(event.data);
+                addAlert(alert, true);
+                const notificationDot = document.querySelector(".notification-dot");
+                if (notificationDot) notificationDot.classList.add("is-visible");
+                const notificationButton = document.querySelector(".dashboard-header > .notification-button");
+                if (notificationButton) notificationButton.setAttribute("aria-pressed", "true");
+                loadHazardLayers();
+                if (currentCoordinates) loadAlerts(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+            } catch (error) {
+                setLiveStatus("Received an unreadable alert update.", "error");
+            }
+        };
+        stream.onerror = function () {
+            setLiveStatus("Reconnecting to live alerts…", "connecting");
+        };
     }
 
     document.addEventListener("trailsense:loggedin", async function () {
+        initMap();
+        if (liveMap) window.setTimeout(function () { liveMap.invalidateSize(); }, 80);
         openStream();
         try {
-            const me = await api("/api/auth/me");
-            if (me.lat != null) {
-                loadWeather(me.lat, me.lon);
-                loadAlerts(me.lat, me.lon);
-                showMap(me.lat + "," + me.lon);
-            } else if (me.location) {
-                showMap(me.location);
+            const user = await api("/api/auth/me");
+            const dashboardUser = document.getElementById("dashboardUser");
+            if (dashboardUser) dashboardUser.textContent = user.name || user.email || "";
+            if (user.location) locationInput.value = user.location;
+
+            if (user.lat != null && user.lon != null) {
+                updateLocation(user.lat, user.lon, false);
+            } else if (user.location) {
+                const matches = await api("/api/gis/geocode?q=" + encodeURIComponent(user.location));
+                if (matches.length) {
+                    updateLocation(matches[0].lat, matches[0].lon, false);
+                } else {
+                    setLiveStatus("Location not found. Search for a nearby town or city.", "error");
+                }
+            } else {
+                setLiveStatus("Search for a location to load live conditions.", "connecting");
             }
-        } catch (e) { showError(e.message); }
+        } catch (error) {
+            const needsLogin = /Login required|Invalid or expired token/i.test(error.message);
+            if (needsLogin) returnToLogin();
+            else setLiveStatus("Dashboard unavailable: " + error.message, "error");
+        }
     });
 
-    // ---- search + current location ----
     locationInput.addEventListener("input", clearError);
 
     locationForm.addEventListener("submit", async function (event) {
         event.preventDefault();
         clearError();
         const location = locationInput.value.trim();
-        if (location === "") return;
-        showMap(location);
+        if (!location) return;
+        const button = locationForm.querySelector("button[type=submit]");
+        button.disabled = true;
         try {
-            const hits = await api("/api/gis/geocode?q=" + encodeURIComponent(location));
-            if (hits.length) { loadWeather(hits[0].lat, hits[0].lon); loadAlerts(hits[0].lat, hits[0].lon); }
-        } catch (e) { /* map still works without live data */ }
+            const matches = await api("/api/gis/geocode?q=" + encodeURIComponent(location));
+            if (!matches.length) {
+                showError("No matching place found. Try a district or city name.");
+                return;
+            }
+            locationInput.value = matches[0].name || location;
+            updateLocation(matches[0].lat, matches[0].lon, false);
+        } catch (error) {
+            showError(error.message);
+        } finally {
+            button.disabled = false;
+        }
     });
 
     currentLocationBtn.addEventListener("click", function () {
         clearError();
-        if (!navigator.geolocation) { showError("Geolocation is not supported by your browser."); return; }
+        if (!navigator.geolocation) {
+            showError("Geolocation is not supported by your browser.");
+            return;
+        }
         currentLocationBtn.disabled = true;
         navigator.geolocation.getCurrentPosition(
             function (position) {
                 currentLocationBtn.disabled = false;
-                const lat = position.coords.latitude, lon = position.coords.longitude;
-                showMap(lat + "," + lon);
-                loadWeather(lat, lon);
-                loadAlerts(lat, lon);
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                locationInput.value = lat.toFixed(4) + ", " + lon.toFixed(4);
+                updateLocation(lat, lon, true);
             },
             function (error) {
                 currentLocationBtn.disabled = false;
-                if (error.code === error.PERMISSION_DENIED) showError("Location permission was denied. Please allow it in your browser settings.");
+                if (error.code === error.PERMISSION_DENIED) showError("Location permission was denied. Allow it in your browser settings.");
                 else if (error.code === error.TIMEOUT) showError("Finding your location took too long. Please try again.");
                 else showError("Your location is currently unavailable. Please try again.");
             },
             { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
         );
     });
+
+    document.querySelectorAll(".map-layer-button").forEach(function (button) {
+        button.addEventListener("click", function () {
+            document.querySelectorAll(".map-layer-button").forEach(function (item) {
+                item.classList.remove("active");
+                item.setAttribute("aria-pressed", "false");
+            });
+            button.classList.add("active");
+            button.setAttribute("aria-pressed", "true");
+            setBaseLayer(button.dataset.mapType);
+        });
+    });
+
+    document.getElementById("mapFullscreenButton").addEventListener("click", function () {
+        if (document.fullscreenElement === mapCard) document.exitFullscreen();
+        else if (mapCard.requestFullscreen) mapCard.requestFullscreen();
+    });
+
+    document.querySelector(".dashboard-header > .notification-button").addEventListener("click", function () {
+        this.setAttribute("aria-pressed", "false");
+        document.querySelector(".notification-dot").classList.remove("is-visible");
+        document.querySelector(".notification-section").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    document.querySelector('[data-dashboard-action="report"]').addEventListener("click", function () {
+        document.getElementById("reportForm").scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("reportCategory").focus({ preventScroll: true });
+    });
+
+    document.querySelector('[data-dashboard-action="update"]').addEventListener("click", async function (event) {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await refreshData(true);
+            setLiveStatus(stream && stream.readyState === EventSource.OPEN ? "Live alerts connected" : "Data refreshed", "connected");
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    document.querySelector('[data-dashboard-action="suggestions"]').addEventListener("click", function () {
+        document.querySelector(".safety-message").textContent =
+            "If conditions worsen, move away from unstable slopes and blocked roads, and follow official local guidance.";
+        document.querySelector(".safety-message").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    document.getElementById("uploadPhotoButton").addEventListener("click", function () {
+        const mediaInput = document.querySelector('#reportForm input[type="file"]');
+        document.getElementById("reportForm").scrollIntoView({ behavior: "smooth", block: "center" });
+        mediaInput.click();
+    });
+
+    document.querySelectorAll("[data-dashboard-nav]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            document.querySelectorAll("[data-dashboard-nav]").forEach(function (item) { item.classList.remove("active"); });
+            button.classList.add("active");
+            const destinations = {
+                "Home": document.getElementById("dashboardHome"),
+                "Alerts": document.querySelector(".notification-section"),
+                "Safety Tips": document.querySelector(".safety-message"),
+                "Profile": document.querySelector(".dashboard-header")
+            };
+            const destination = destinations[button.dataset.dashboardNav];
+            if (destination) destination.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+    });
+
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && currentCoordinates) refreshData(true);
+    });
+
+    initMap();
 })();
