@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html class="page" lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Trail Sense</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="border-glow.css">
+    <link rel="stylesheet" href="true-focus.css">
+</head>
+<body>
+
+    <main class="page-main">
+
+        <section id="signInSection" class="signin-section">
+            <h1 class="welcome-heading">Welcome to Trail Sense</h1>
+            <h1 class="aware-line"><b class="aware-text">STAY AWARE,</b></h1>
+            <h1 class="prepared-line"><b class="prepared-text">STAY PREPARED...</b></h1>
+
+            <p class="intro-text"><i class="intro-italic"><b class="intro-bold">An AI-Based early warning system for Landslides and Road Blockages.</b></i></p>
+
+            <section class="signin-content">
+                <form id="signInForm" class="signin-form">
+
+                    <div class="signin-fields">
+                        <h2 class="signin-heading">Sign in</h2>
+
+                        <input class="name-input" id="signInName" name="name" type="text"
+                               autocomplete="name" aria-label="Name" placeholder="Full name" required>
+
+                        <input class="email-input" id="signInEmail" name="email" type="email"
+                               autocomplete="email" aria-label="Email" placeholder="Email" required>
+
+                        <input class="password-input" id="signInPassword" name="password" type="password"
+                               autocomplete="current-password" aria-label="Password" placeholder="Password" required>
+
+                        <div class="Location location-field">
+                            <h2 class="location-input-heading"><span class="location-input-heading-text">Enter your location</span></h2>
+                            <input class="location-input" id="signInLocation" name="location" type="text"
+                                   autocomplete="address-level2" aria-label="Location"
+                                   placeholder="Location" required>
+                        </div>
+                        <div class="submit submit-field">
+                            <button class="submit-button" type="submit">Submit</button>
+                        <div class="login">
+                            <button id="openLoginButton" class="login-button" type="button">Login</button>
+                            
+                        </div>
+                        </div>
+
+                    </div>
+                    <p id="signInError" class="form-error" role="alert" aria-live="polite" hidden></p>
+
+                </form>
+            </section>
+            <section class="signin-extra"></section>
+        </section>
+
+        <section id="loginSection" class="login-section" hidden>
+            <button id="backToSignInButton" class="login-back-button" type="button">Back to sign in</button>
+            <p class="login-eyebrow">TRAIL SENSE</p>
+            <h1 class="login-title">Welcome back</h1>
+            <p class="login-description">Enter your email address to receive a verification code.</p>
+            <form id="loginForm" class="login-form">
+                <label for="loginEmailInput">Email</label>
+                <input id="loginEmailInput" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+
+                <button class="login-submit-button" type="submit">Continue</button>
+                <p id="loginError" class="form-error" role="alert" aria-live="polite" hidden></p>
+            </form>
+        </section>
+
+        <section id="otpSection" class="otp-section" hidden>
+            <h1 class="otp-heading">OTP Verification</h1>
+            <p id="otpHelp" class="otp-help" aria-live="polite">Enter the 6-digit OTP sent to your email.</p>
+            <form id="otpForm" class="otp-form">
+                <div id="reactCodeSlots"></div>
+                <button class="verify-otp-button" type="submit">Verify OTP</button>
+                <p id="otpError" class="form-error" role="alert" aria-live="polite" hidden></p>
+                <button id="resendOtpButton" class="resend-otp-button" type="button">Resend OTP</button>
+            </form>
+        </section>
+
+        <!-- ==================== DASHBOARD (restyled to match reference) ==================== -->
+        <section id="dashboardSection" class="dashboard-section" hidden>
+
+            <header class="dashboard-header">
+                <a class="dashboard-brand" href="#dashboardHome" aria-label="NIR dashboard home">
+                    <svg class="dashboard-logo" viewBox="0 0 72 54" aria-hidden="true">
+                        <circle cx="28" cy="8" r="7" fill="#e9703f"/>
+                        <path d="M2 50 24 20l9 11 13-20 24 39Z" fill="rgba(120,160,75,.55)" stroke="#cfe6a6" stroke-width="2.4" stroke-linejoin="round"/>
+                        <path d="m24 20 3 14M46 11l-5 18 8 21" fill="none" stroke="#cfe6a6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span class="dashboard-brand-text"><strong>NIR</strong><small>Nature | Inform | Respond</small></span>
+                </a>
+                <p id="dashboardUser" class="dashboard-user" aria-live="polite"></p>
+                <button class="notification-button" type="button" aria-label="Notifications" aria-pressed="false">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15l1.5-2Z"/><path d="M10 21h4"/></svg>
+                    <span class="notification-dot" aria-hidden="true"></span>
+                </button>
+            </header>
+
+            <section class="dashboard-intro" id="dashboardHome">
+                <p class="dashboard-eyebrow">A SAFER TOMORROW</p>
+                <h1 class="dashboard-heading">Stay Aware<br>Stay Prepared</h1>
+                <p class="dashboard-tagline">Real-time natural disaster alerts<br>for a safer you and a safer planet.</p>
+                <p class="dashboard-script" aria-hidden="true">Safer Communities<br>Stronger Tomorrow</p>
+            </section>
+
+            <section class="location-search location-search-section" aria-label="Find a location">
+                <form id="locationForm" class="location-form">
+                    <input class="location-search-input" type="text" id="locationInput" name="location"
+                           aria-label="Search location" placeholder="Search location, place or hazard..."
+                           value="Ghaziabad, Uttar Pradesh" required>
+                    <button class="search-button" type="submit" aria-label="Search location">
+                        <svg class="icon icon-solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11 20.5 3.5 13 20.5l-2.2-7.3L3.5 11Z"/></svg>
+                    </button>
+                </form>
+                <p id="locationError" class="form-error" role="alert" aria-live="polite" hidden></p>
+            </section>
+
+            <section class="map-card" id="mapCard" aria-label="Location map">
+                <div class="map-controls" role="group" aria-label="Map type">
+                    <button class="map-layer-button active" type="button" data-map-type="m" aria-pressed="true">Map</button>
+                    <button class="map-layer-button" type="button" data-map-type="k" aria-pressed="false">Satellite</button>
+                    <button class="map-layer-button" type="button" data-map-type="p" aria-pressed="false">Terrain</button>
+                </div>
+                <button id="mapFullscreenButton" class="map-fullscreen-button" type="button" aria-label="View map fullscreen">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path d="M9.5 12h5"/></svg>
+                </button>
+                <iframe id="map" class="map-frame" title="Map of the selected location"
+                        src="https://maps.google.com/maps?q=Ghaziabad%2C%20Uttar%20Pradesh&t=m&z=11&output=embed"
+                        loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                <p id="mapStatus" class="map-status" aria-live="polite">Search a location to load live risk.</p>
+                <ul class="map-legend" aria-label="Risk levels">
+                    <li class="lg-high">High Risk</li>
+                    <li class="lg-moderate">Moderate</li>
+                    <li class="lg-watch">Watch</li>
+                    <li class="lg-safe">Safe</li>
+                </ul>
+                <button id="currentLocationBtn" class="current-location-button map-location-button" type="button" aria-label="Show my current location">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
+                </button>
+            </section>
+
+            <section class="dashboard-actions" aria-label="Quick actions">
+                <button type="button" data-dashboard-action="report">
+                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.5V8h4M9 12.5h6M9 16h6"/></svg></span>
+                    Report
+                </button>
+                <button type="button" data-dashboard-action="update">
+                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7.5 18.5h-1a4 4 0 0 1-.7-7.94 6 6 0 0 1 11.6 1.1A3.5 3.5 0 0 1 17 18.5h-.5"/><path d="M12 20.5v-8M9 15l3-3 3 3"/></svg></span>
+                    Update
+                </button>
+                <button type="button" data-dashboard-action="suggestions">
+                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-7L7.5 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5Z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
+                    Suggestions
+                </button>
+                <button id="uploadPhotoButton" type="button">
+                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.4"/><path d="m5 17 4.5-4.5 3 3 2.5-2.5 4 4"/></svg></span>
+                    Upload Photo/Video
+                </button>
+                <input id="uploadPhotoInput" type="file" accept="image/*,video/*" hidden>
+            </section>
+
+            <section class="notification notification-section" aria-label="Current conditions">
+                <button class="notification-button condition-notification-button" type="button" aria-pressed="false">Nearby Alert</button>
+                <p class="alert-message">Real-time natural disaster alerts</p>
+                <p class="safety-message">Stay cautious and follow local authorities.</p>
+                <div class="condition-readings">
+                    <span class="rainfall-value"><b class="rainfall-label">PRECIPITATION</b><b id="rainfallReading" class="rainfall-reading">—</b></span>
+                    <span class="soil-moisture-value"><b class="soil-moisture-label">SOIL MOISTURE</b><b id="soilMoistureReading" class="soil-moisture-reading">—</b></span>
+                    <span class="temperature-value"><b>TEMPERATURE</b><b id="temperatureReading">—</b></span>
+                </div>
+                <p id="riskBadge" class="risk-badge" aria-live="polite"></p>
+                <ul id="alertList" class="alert-list" aria-label="Nearby alerts"></ul>
+            </section>
+
+            <form id="reportForm" class="report-form" enctype="multipart/form-data">
+                <label for="reportCategory">Report category</label>
+                <select id="reportCategory" name="category" required>
+                    <option value="landslide">Landslide</option>
+                    <option value="road_blockage">Road blockage</option>
+                    <option value="other">Other</option>
+                </select>
+                <label for="reportDescription">Description</label>
+                <textarea id="reportDescription" name="description" maxlength="1000" placeholder="Describe what you observed"></textarea>
+                <label class="report-check">
+                    <input type="checkbox" name="attachLocation">
+                    Attach my current location
+                </label>
+                <input type="file" name="media" accept="image/*,video/*" multiple>
+                <button class="search-button" type="submit">Submit report</button>
+            </form>
+
+            <section class="weather-summary" aria-live="polite" aria-label="Weather details">
+                <p id="weatherLocation" class="weather-location">Ghaziabad, Uttar Pradesh</p>
+                <p id="weatherCondition" class="weather-condition">Weather information appears when a service is connected.</p>
+                <p id="weatherUpdatedAt" class="weather-updated"></p>
+                <button id="saveReportButton" class="save-report-button" type="button" disabled>Save weather report</button>
+                <p id="reportStatus" class="report-status" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="reports-section" aria-labelledby="reportsHeading">
+                <h2 id="reportsHeading">Your saved weather reports</h2>
+                <ul id="reportsList" class="reports-list">
+                    <li class="report-empty">Saved reports appear when a service is connected.</li>
+                </ul>
+            </section>
+
+            <nav class="dashboard-nav" aria-label="Dashboard navigation">
+                <button type="button" class="active" data-dashboard-nav="Home">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3 11.5h2.5V20h4.5v-5.5h4V20h4.5v-8.5H21L12 3.5Z"/></svg>
+                    <span>Home</span>
+                </button>
+                <button type="button" data-dashboard-nav="Alerts">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15l1.5-2Z"/><path d="M10 21h4"/></svg>
+                    <span>Alerts</span>
+                </button>
+                <button type="button" data-dashboard-nav="Safety Tips">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19.5 6v5.5c0 4.5-3 7.6-7.5 9-4.5-1.4-7.5-4.5-7.5-9V6L12 3.5Z"/><path d="m8.8 12 2.4 2.4 4.2-4.6"/></svg>
+                    <span>Safety Tips</span>
+                </button>
+                <button type="button" data-dashboard-nav="Profile">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.8-4 3.6-6 7.5-6s6.7 2 7.5 6"/></svg>
+                    <span>Profile</span>
+                </button>
+            </nav>
+        </section>
+
+    </main>
+
+    <script src="api.js?v=email-auth-2" defer></script>
+    <script src="app.js?v=email-auth-2" defer></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" defer crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" defer crossorigin></script>
+    <script src="otp-react.js?v=1" defer></script>
+    <script src="otp.js?v=email-auth-2" defer></script>
+    <script src="dashboard.js" defer></script>
+    <script src="reports.js" defer></script>
+    <script src="border-glow.js" defer></script>
+    <script src="true-focus.js" defer></script>
+</body>
+</html>
