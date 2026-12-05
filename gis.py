@@ -1,10 +1,12 @@
+from typing import Optional
+
 from fastapi import APIRouter, Query
 
 try:
-    from .core import now_ms, query
+    from .core import err, haversine_km, now_ms, query, valid_coords
     from . import services
 except ImportError:
-    from core import now_ms, query
+    from core import err, haversine_km, now_ms, query, valid_coords
     import services
 
 router = APIRouter(prefix="/api/gis", tags=["gis"])
@@ -23,16 +25,41 @@ def terrain(lat: float = LAT, lon: float = LON): return services.slope_at(lat, l
 def risk(lat: float = LAT, lon: float = LON): return services.assess(lat, lon)
 
 # GeoJSON layers for any web map (Leaflet, Mapbox, OpenLayers, Google Maps data layer)
+def _nearby(rows, lat, lon, radius_km):
+    if lat is None and lon is None:
+        return rows
+    if not valid_coords(lat, lon):
+        raise err(400, "Provide both lat and lon to filter nearby map features")
+    return [row for row in rows if haversine_km(lat, lon, row["lat"], row["lon"]) <= radius_km]
+
 @router.get("/geojson/reports")
-def geo_reports():
+def geo_reports(
+    lat: Optional[float] = Query(None, ge=-90, le=90),
+    lon: Optional[float] = Query(None, ge=-180, le=180),
+    radius_km: float = Query(25, gt=0, le=500),
+):
     rows = query("SELECT id,category,description,lat,lon,created_at FROM reports WHERE status='verified' AND lat IS NOT NULL")
+    rows = _nearby(rows, lat, lon, radius_km)
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
          "properties": {k: r[k] for k in ("id", "category", "description", "created_at")}} for r in rows]}
 
 @router.get("/geojson/alerts")
-def geo_alerts():
+def geo_alerts(
+    lat: Optional[float] = Query(None, ge=-90, le=90),
+    lon: Optional[float] = Query(None, ge=-180, le=180),
+    radius_km: float = Query(25, gt=0, le=500),
+):
     rows = query("SELECT * FROM alerts WHERE lat IS NOT NULL AND created_at>?", (now_ms() - 7 * 86400_000,))
+    if lat is None and lon is None:
+        nearby = rows
+    else:
+        if not valid_coords(lat, lon):
+            raise err(400, "Provide both lat and lon to filter nearby map features")
+        nearby = [
+            row for row in rows
+            if haversine_km(lat, lon, row["lat"], row["lon"]) <= radius_km + (row["radius_km"] or 0)
+        ]
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [a["lon"], a["lat"]]},
-         "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in rows]}
+         "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in nearby]}

@@ -16,6 +16,7 @@ LAT = Query(..., ge=-90, le=90); LON = Query(..., ge=-180, le=180)
 def dashboard(lat: float = LAT, lon: float = LON):
     r = services.assess(lat, lon)
     return {"rainfallMmPerHr": r["inputs"]["rainfall_mm_per_hr"], "soilMoisturePct": r["inputs"]["soil_moisture_pct"],
+            "temperatureC": r["inputs"]["temperature_c"], "observedAt": r["inputs"]["observed_at"],
             "risk": {"level": r["level"], "score": r["score"]}}
 
 @router.get("/current")
