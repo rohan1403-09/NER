@@ -52,6 +52,30 @@ def send_email(recipient, subject, text):
     if provider == "console":
         log.warning("[EMAIL:console] to %s | %s\n%s", recipient, subject, text)
         return
+    if provider == "brevo_api":
+        api_key = os.getenv("BREVO_API_KEY")
+        sender = os.getenv("EMAIL_FROM")
+        if not api_key or not sender:
+            raise RuntimeError("BREVO_API_KEY and EMAIL_FROM are required for Brevo API email")
+
+        try:
+            response = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": api_key, "accept": "application/json"},
+                json={
+                    "sender": {"email": sender},
+                    "to": [{"email": recipient}],
+                    "subject": subject,
+                    "textContent": text,
+                },
+                timeout=12,
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            status = exc.response.status_code if exc.response else None
+            message = f"Brevo API request failed with status {status}" if status else "Brevo API request failed"
+            raise RuntimeError(message) from exc
+        return
     if provider != "smtp":
         raise RuntimeError("Unknown email provider " + provider)
 
@@ -120,21 +144,58 @@ def verify_otp(email, code):
 def _ua():
     return {"User-Agent": os.getenv("GEOCODER_USER_AGENT", "TrailSense/1.0"), "Accept-Language": "en"}
 
+def _photon_geocode(q):
+    url = "https://photon.komoot.io/api/?" + urlencode({"q": q, "limit": 5})
+    try:
+        data = fetch_json(url, _ua(), ttl=600)
+    except UpstreamError:
+        return []
+
+    matches = []
+    for feature in data.get("features", []):
+        properties = feature.get("properties") or {}
+        coordinates = (feature.get("geometry") or {}).get("coordinates", [])
+        if len(coordinates) < 2:
+            continue
+        locality = next((properties[key] for key in ("city", "town", "village", "municipality") if properties.get(key)), None)
+        name = properties.get("name") or locality
+        if not name:
+            continue
+        parts = []
+        for part in (name, locality, properties.get("district"), properties.get("state"), properties.get("country")):
+            if part and part not in parts:
+                parts.append(part)
+        matches.append((bool(locality), {
+            "name": ", ".join(parts),
+            "lat": float(coordinates[1]),
+            "lon": float(coordinates[0]),
+            "type": properties.get("type") or properties.get("osm_value"),
+        }))
+    matches.sort(key=lambda match: not match[0])
+    return [match for _, match in matches]
+
 def geocode(q):
-    """Try Nominatim first, then Open-Meteo geocoding if the primary provider is unavailable."""
-    qs = urlencode({"format": "jsonv2", "limit": 5, "countrycodes": "in", "q": q})
+    """Search worldwide with a typo-tolerant fallback and a final Open-Meteo lookup."""
+    qs = urlencode({"format": "jsonv2", "limit": 5, "q": q})
     try:
         rows = fetch_json("https://nominatim.openstreetmap.org/search?" + qs, _ua(), ttl=600)
-        return [{"name": r["display_name"], "lat": float(r["lat"]), "lon": float(r["lon"]), "type": r.get("type")} for r in rows]
     except UpstreamError:
-        fallback_qs = urlencode({"name": q, "count": 5, "language": "en", "format": "json", "countryCode": "IN"})
-        fallback = fetch_json("https://geocoding-api.open-meteo.com/v1/search?" + fallback_qs, ttl=600)
-        return [{
-            "name": ", ".join(filter(None, (r.get("name"), r.get("admin1"), r.get("country")))),
-            "lat": float(r["latitude"]),
-            "lon": float(r["longitude"]),
-            "type": r.get("feature_code")
-        } for r in fallback.get("results", [])]
+        rows = []
+    if rows:
+        return [{"name": r["display_name"], "lat": float(r["lat"]), "lon": float(r["lon"]), "type": r.get("type")} for r in rows]
+
+    rows = _photon_geocode(q)
+    if rows:
+        return rows
+
+    fallback_qs = urlencode({"name": q, "count": 5, "language": "en", "format": "json"})
+    fallback = fetch_json("https://geocoding-api.open-meteo.com/v1/search?" + fallback_qs, ttl=600)
+    return [{
+        "name": ", ".join(filter(None, (r.get("name"), r.get("admin1"), r.get("country")))),
+        "lat": float(r["latitude"]),
+        "lon": float(r["longitude"]),
+        "type": r.get("feature_code")
+    } for r in fallback.get("results", [])]
 
 def reverse(lat, lon):
     r = fetch_json(f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lon}", _ua(), ttl=600)

@@ -16,12 +16,14 @@
     const liveUpdatedAt = document.getElementById("liveUpdatedAt");
 
     const layerUrls = {
-        m: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        m: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
         k: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        p: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
+        p: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
     };
     const ALERT_REFRESH_MS = 60_000;
     const WEATHER_REFRESH_MS = 10 * 60_000;
+    const MAP_REPORT_RADIUS_KM = 25;
+    const RISK_ZONE_RADIUS_METERS = 10_000;
     let stream = null;
     let liveMap;
     let baseLayer;
@@ -31,7 +33,7 @@
     let locationRevision = 0;
     let alertsTimer;
     let weatherTimer;
-    let gisLoading = false;
+    let gisRequestId = 0;
     let weatherRequestId = 0;
     let alertsRequestId = 0;
     let tileStatus = "Map loading…";
@@ -40,6 +42,7 @@
 
     const hazardLayer = window.L ? L.layerGroup() : null;
     const reportLayer = window.L ? L.layerGroup() : null;
+    const riskLayer = window.L ? L.layerGroup() : null;
 
     function showError(message) {
         locationError.textContent = message;
@@ -95,19 +98,15 @@
         }
         hazardLayer.addTo(liveMap);
         reportLayer.addTo(liveMap);
+        riskLayer.addTo(liveMap);
         setBaseLayer("m");
-        loadHazardLayers();
     }
 
     function setBaseLayer(type) {
         if (!liveMap || !window.L || !layerUrls[type]) return;
         if (baseLayer) liveMap.removeLayer(baseLayer);
         tileStatus = "Loading map tiles…";
-        const attribution = type === "m"
-            ? "© OpenStreetMap contributors"
-            : type === "p"
-                ? "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)"
-                : "Tiles © Esri";
+        const attribution = "Tiles © Esri";
         const layer = L.tileLayer(layerUrls[type], {
             maxZoom: type === "p" ? 17 : 19,
             className: type === "k" ? "map-tiles-satellite" : "map-tiles-standard",
@@ -173,6 +172,24 @@
         return { color: color, fillColor: color, fillOpacity: .2, weight: 2 };
     }
 
+    function drawRiskZone(lat, lon, level, score) {
+        if (!riskLayer || !window.L) return;
+        riskLayer.clearLayers();
+        const style = levelStyle(level);
+        const popup = document.createElement("span");
+        popup.textContent = "Estimated landslide risk: " + String(level).toUpperCase() +
+            (score == null ? "" : " · " + score + "/100") +
+            ". Approximate 10 km model zone, not an official hazard boundary.";
+        L.circle([lat, lon], {
+            radius: RISK_ZONE_RADIUS_METERS,
+            color: style.color,
+            fillColor: style.fillColor,
+            fillOpacity: .1,
+            weight: 2,
+            dashArray: "6 6"
+        }).bindPopup(popup).addTo(riskLayer);
+    }
+
     function addHazard(feature) {
         if (!feature.geometry || !feature.geometry.coordinates) return;
         const properties = feature.properties || {};
@@ -186,14 +203,18 @@
         L.circle([lat, lon], { radius: radius, ...levelStyle(level) }).bindPopup(popup).addTo(hazardLayer);
     }
 
-    async function loadHazardLayers() {
-        if (!hazardLayer || !reportLayer || gisLoading) return;
-        gisLoading = true;
+    async function loadHazardLayers(lat, lon, revision) {
+        if (!hazardLayer || !reportLayer || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const requestId = ++gisRequestId;
+        const nearby = "?lat=" + lat + "&lon=" + lon + "&radius_km=" + MAP_REPORT_RADIUS_KM;
+        gisStatus = "Loading nearby hazards…";
+        renderMapStatus();
         try {
             const results = await Promise.all([
-                api("/api/gis/geojson/alerts"),
-                api("/api/gis/geojson/reports")
+                api("/api/gis/geojson/alerts" + nearby),
+                api("/api/gis/geojson/reports" + nearby)
             ]);
+            if (revision !== locationRevision || requestId !== gisRequestId) return;
             const alerts = results[0];
             const reports = results[1];
             hazardLayer.clearLayers();
@@ -202,27 +223,33 @@
             (reports.features || []).forEach(function (feature) {
                 if (!feature.geometry || !feature.geometry.coordinates) return;
                 const [lon, lat] = feature.geometry.coordinates;
+                const properties = feature.properties || {};
+                const isRoadBlockage = properties.category === "road_blockage";
                 const marker = L.circleMarker([lat, lon], {
-                    radius: 5,
-                    color: "#eaf8ff",
-                    fillColor: "#38b8e8",
+                    radius: isRoadBlockage ? 7 : 5,
+                    color: isRoadBlockage ? "#fff0ed" : "#eaf8ff",
+                    fillColor: isRoadBlockage ? "#ff6d78" : "#38b8e8",
                     fillOpacity: 1,
                     weight: 2
                 });
                 const popup = document.createElement("span");
-                popup.textContent = "Verified community report: " + String(feature.properties.category || "hazard");
+                popup.textContent = (isRoadBlockage ? "Verified road blockage" : "Verified community report") +
+                    (properties.description ? ": " + String(properties.description) : "");
                 marker.bindPopup(popup);
                 marker.addTo(reportLayer);
             });
-            const total = (alerts.features || []).length + (reports.features || []).length;
-            gisStatus = total
-                ? `${total} live GIS hazard area${total === 1 ? "" : "s"}`
-                : "No active GIS hazard areas";
+            const alertCount = (alerts.features || []).length;
+            const blockageCount = (reports.features || []).filter(function (feature) {
+                return feature.properties && feature.properties.category === "road_blockage";
+            }).length;
+            gisStatus = `${alertCount} nearby alert${alertCount === 1 ? "" : "s"} · ` +
+                `${blockageCount} verified road blockage report${blockageCount === 1 ? "" : "s"} within ${MAP_REPORT_RADIUS_KM} km`;
         } catch (error) {
-            gisStatus = "Live GIS layers unavailable";
+            if (revision === locationRevision && requestId === gisRequestId) {
+                gisStatus = "Nearby GIS layers unavailable";
+            }
         } finally {
-            gisLoading = false;
-            renderMapStatus();
+            if (requestId === gisRequestId) renderMapStatus();
         }
     }
 
@@ -246,6 +273,9 @@
                 riskBadge.textContent = "Landslide risk: " + String(risk.level || "unknown").toUpperCase() +
                     (risk.score == null ? "" : " · " + risk.score + "/100");
                 riskBadge.dataset.level = risk.level || "unknown";
+                if (revision === locationRevision && risk.level) {
+                    drawRiskZone(currentCoordinates.lat, currentCoordinates.lon, risk.level, risk.score);
+                }
             }
             if (liveUpdatedAt) {
                 liveUpdatedAt.textContent = "Weather observed " + displayTime(data.observedAt) +
@@ -310,7 +340,7 @@
         const revision = locationRevision;
         const requests = [
             loadAlerts(location.lat, location.lon, revision),
-            loadHazardLayers()
+            loadHazardLayers(location.lat, location.lon, revision)
         ];
         if (includeWeather) requests.push(loadWeather(location.lat, location.lon, revision));
         await Promise.all(requests);
@@ -335,6 +365,7 @@
     function updateLocation(lat, lon, addUserMarker) {
         currentCoordinates = { lat: Number(lat), lon: Number(lon) };
         locationRevision += 1;
+        if (riskLayer) riskLayer.clearLayers();
         showMap([currentCoordinates.lat, currentCoordinates.lon]);
         if (addUserMarker && liveMap) {
             if (userMarker) liveMap.removeLayer(userMarker);
@@ -369,8 +400,10 @@
                 if (notificationDot) notificationDot.classList.add("is-visible");
                 const notificationButton = document.querySelector(".dashboard-header > .notification-button");
                 if (notificationButton) notificationButton.setAttribute("aria-pressed", "true");
-                loadHazardLayers();
-                if (currentCoordinates) loadAlerts(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+                if (currentCoordinates) {
+                    loadHazardLayers(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+                    loadAlerts(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+                }
             } catch (error) {
                 setLiveStatus("Received an unreadable alert update.", "error");
             }
@@ -421,7 +454,7 @@
         try {
             const matches = await api("/api/gis/geocode?q=" + encodeURIComponent(location));
             if (!matches.length) {
-                showError("No matching place found. Try a district or city name.");
+                showError("No matching place found. Check the spelling or add the region and country.");
                 return;
             }
             locationInput.value = matches[0].name || location;
