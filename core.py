@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS messages(
   is_read INTEGER DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reports(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  category TEXT NOT NULL, description TEXT, lat REAL, lon REAL,
+  category TEXT NOT NULL, description TEXT, location TEXT, lat REAL, lon REAL,
   status TEXT DEFAULT 'pending', created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS media(
   id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
@@ -56,6 +56,9 @@ def init_db():
     with closing(conn()) as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
+        report_columns = {row["name"] for row in c.execute("PRAGMA table_info(reports)")}
+        if "location" not in report_columns:
+            c.execute("ALTER TABLE reports ADD COLUMN location TEXT")
 
 def query(sql, args=()):
     with closing(conn()) as c:

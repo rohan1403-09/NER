@@ -10,17 +10,21 @@ import services
 
 class NearbyMapFeatureTests(unittest.TestCase):
     @patch("gis.query")
-    def test_reports_are_filtered_to_the_selected_city_radius(self, query):
+    def test_recent_pending_and_verified_reports_are_filtered_to_the_selected_city_radius(self, query):
         query.return_value = [
-            {"id": 1, "category": "road_blockage", "description": "Closed road", "lat": 28.6139,
-             "lon": 77.2090, "created_at": 1},
+            {"id": 1, "category": "road_blockage", "description": "Closed road", "location": "Main Street",
+             "status": "pending", "lat": 28.6139, "lon": 77.2090, "created_at": 1},
             {"id": 2, "category": "road_blockage", "description": "Far away", "lat": 19.0760,
-             "lon": 72.8777, "created_at": 1},
+             "lon": 72.8777, "location": "Mumbai", "status": "verified", "created_at": 1},
         ]
 
         result = gis.geo_reports(lat=28.6139, lon=77.2090, radius_km=25)
 
         self.assertEqual([feature["properties"]["id"] for feature in result["features"]], [1])
+        self.assertEqual(result["features"][0]["properties"]["status"], "pending")
+        self.assertEqual(result["features"][0]["properties"]["location"], "Main Street")
+        self.assertIn("status IN ('pending','verified')", query.call_args[0][0])
+        self.assertIn("created_at>?", query.call_args[0][0])
 
     @patch("services.fetch_json")
     def test_nearby_places_includes_hospitals_and_fire_stations(self, fetch_json):

@@ -143,6 +143,8 @@
                     <li class="lg-watch">Watch</li>
                     <li class="lg-safe">Safe</li>
                     <li class="lg-blockage">Road blockage</li>
+                    <li class="lg-report">Other report</li>
+                    <li class="lg-pending">Unverified</li>
                     <li class="lg-hospital">Hospital</li>
                     <li class="lg-fire">Fire station</li>
                 </ul>
@@ -195,11 +197,15 @@
                     <option value="road_blockage">Road blockage</option>
                     <option value="other">Other</option>
                 </select>
+                <label for="reportLocation">Where did you see the problem?</label>
+                <input class="report-location-input" id="reportLocation" name="location" type="text"
+                       autocomplete="street-address" maxlength="300"
+                       placeholder="Search a road, area, landmark or city" required>
                 <label for="reportDescription">Description</label>
                 <textarea id="reportDescription" name="description" maxlength="1000" placeholder="Describe what you observed"></textarea>
                 <label class="report-check">
                     <input type="checkbox" name="attachLocation">
-                    Attach my current location
+                    Use my current GPS location instead
                 </label>
                 <input type="file" name="media" accept="image/*,video/*" multiple>
                 <button class="search-button" type="submit">Submit report</button>
@@ -249,8 +255,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="otp-react.js?v=1" defer></script>
     <script src="otp.js?v=email-auth-2" defer></script>
-    <script src="dashboard.js?v=dashboard-glass-live-4" defer></script>
-    <script src="reports.js" defer></script>
+    <script src="dashboard.js?v=dashboard-glass-live-5" defer></script>
+    <script src="reports.js?v=report-location-map-1" defer></script>
     <script src="border-glow.js" defer></script>
     <script src="true-focus.js" defer></script>
 </body>

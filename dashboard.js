@@ -234,25 +234,31 @@
                 const [lon, lat] = feature.geometry.coordinates;
                 const properties = feature.properties || {};
                 const isRoadBlockage = properties.category === "road_blockage";
+                const isPending = properties.status === "pending";
                 const marker = L.circleMarker([lat, lon], {
-                    radius: isRoadBlockage ? 7 : 5,
-                    color: isRoadBlockage ? "#fff0ed" : "#eaf8ff",
-                    fillColor: isRoadBlockage ? "#ff6d78" : "#38b8e8",
+                    radius: isPending || isRoadBlockage ? 7 : 5,
+                    color: isPending ? "#754000" : isRoadBlockage ? "#fff0ed" : "#eaf8ff",
+                    fillColor: isPending ? "#ffbf47" : isRoadBlockage ? "#ff6d78" : "#38b8e8",
                     fillOpacity: 1,
-                    weight: 2
+                    weight: 2,
+                    dashArray: isPending ? "3 3" : null
                 });
                 const popup = document.createElement("span");
-                popup.textContent = (isRoadBlockage ? "Verified road blockage" : "Verified community report") +
-                    (properties.description ? ": " + String(properties.description) : "");
+                popup.textContent = (isPending ? "Unverified " : "Verified ") +
+                    (isRoadBlockage ? "road blockage" : "community report") +
+                    (properties.location ? " near " + String(properties.location) : "") +
+                    (properties.description ? " — " + String(properties.description) : "");
                 marker.bindPopup(popup);
                 marker.addTo(reportLayer);
             });
             const alertCount = (alerts.features || []).length;
-            const blockageCount = (reports.features || []).filter(function (feature) {
-                return feature.properties && feature.properties.category === "road_blockage";
+            const reportFeatures = reports.features || [];
+            const pendingCount = reportFeatures.filter(function (feature) {
+                return feature.properties && feature.properties.status === "pending";
             }).length;
-            gisStatus = `${alertCount} nearby alert${alertCount === 1 ? "" : "s"} · ` +
-                `${blockageCount} verified road blockage report${blockageCount === 1 ? "" : "s"} within ${MAP_REPORT_RADIUS_KM} km`;
+            gisStatus = `${alertCount} recent hazard area${alertCount === 1 ? "" : "s"} · ` +
+                `${reportFeatures.length} recent report${reportFeatures.length === 1 ? "" : "s"} ` +
+                `(${pendingCount} unverified) within ${MAP_REPORT_RADIUS_KM} km`;
         } catch (error) {
             if (revision === locationRevision && requestId === gisRequestId) {
                 gisStatus = "Nearby GIS layers unavailable";
@@ -462,6 +468,15 @@
         refreshData(true);
         startRefreshers();
     }
+
+    window.addEventListener("trailsense:report-submitted", function (event) {
+        const detail = event.detail || {};
+        const lat = Number(detail.lat);
+        const lon = Number(detail.lon);
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180) return;
+        if (detail.location) locationInput.value = String(detail.location);
+        updateLocation(lat, lon, false);
+    });
 
     function openStream() {
         if (stream || !window.EventSource) {

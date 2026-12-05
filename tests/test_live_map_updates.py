@@ -10,21 +10,12 @@ from reports import StatusIn
 
 class LiveMapUpdateTests(unittest.TestCase):
     @patch("reports.services.publish_map_update")
-    @patch("reports.query", return_value=[{"category": "road_blockage"}])
     @patch("reports.run", return_value=(None, 1))
-    def test_verifying_road_blockage_broadcasts_map_update(self, run, query, publish):
-        result = reports.set_status(42, StatusIn(status="verified"))
+    def test_report_status_change_broadcasts_map_update(self, run, publish):
+        result = reports.set_status(42, StatusIn(status="rejected"))
 
         self.assertEqual(result, {"ok": True})
-        publish.assert_called_once_with("road_blockage_verified")
-
-    @patch("reports.services.publish_map_update")
-    @patch("reports.query", return_value=[{"category": "landslide"}])
-    @patch("reports.run", return_value=(None, 1))
-    def test_other_reports_do_not_broadcast_road_blockage_update(self, run, query, publish):
-        reports.set_status(42, StatusIn(status="verified"))
-
-        publish.assert_not_called()
+        publish.assert_called_once_with("report_status_updated")
 
 
 if __name__ == "__main__":

@@ -38,11 +38,15 @@ def geo_reports(
     lon: Optional[float] = Query(None, ge=-180, le=180),
     radius_km: float = Query(25, gt=0, le=500),
 ):
-    rows = query("SELECT id,category,description,lat,lon,created_at FROM reports WHERE status='verified' AND lat IS NOT NULL")
+    rows = query(
+        "SELECT id,category,description,location,lat,lon,status,created_at FROM reports "
+        "WHERE status IN ('pending','verified') AND lat IS NOT NULL AND lon IS NOT NULL AND created_at>?",
+        (now_ms() - 7 * 86400_000,),
+    )
     rows = _nearby(rows, lat, lon, radius_km)
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
-         "properties": {k: r[k] for k in ("id", "category", "description", "created_at")}} for r in rows]}
+         "properties": {k: r[k] for k in ("id", "category", "description", "location", "status", "created_at")}} for r in rows]}
 
 @router.get("/geojson/alerts")
 def geo_alerts(

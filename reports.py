@@ -36,19 +36,23 @@ def with_media(rows):
     return rows
 
 @router.post("", status_code=201)
-def create_report(category: str = Form(...), description: str = Form(""), lat: Optional[str] = Form(None), lon: Optional[str] = Form(None),
+def create_report(category: str = Form(...), location: str = Form(""), description: str = Form(""),
+                  lat: Optional[str] = Form(None), lon: Optional[str] = Form(None),
                   media: List[UploadFile] = File(default=[]), user=Depends(current_user)):
     saved = []                                   # [(path, filename, mime, size)]
     def discard():
         for p, *_ in saved: p.unlink(missing_ok=True)
     try:
         if category not in CATEGORIES: raise err(400, "category must be one of " + ", ".join(CATEGORIES))
+        location = location.strip()[:300]
+        if not location: raise err(400, "Choose the location where the problem was observed")
         description = description.strip()[:1000]
         try:
             la = float(lat) if lat else None; lo = float(lon) if lon else None
         except ValueError:
             raise err(400, "Invalid coordinates")
-        if (la is not None or lo is not None) and not valid_coords(la, lo): raise err(400, "Invalid coordinates")
+        if la is None or lo is None or not valid_coords(la, lo):
+            raise err(400, "Choose a valid report location before submitting")
         media = [m for m in media if m.filename]
         if len(media) > MAX_FILES: raise err(400, f"At most {MAX_FILES} files")
         if not media and not description: raise err(400, "Add a photo, video or description")
@@ -69,23 +73,30 @@ def create_report(category: str = Form(...), description: str = Form(""), lat: O
             saved[-1] = (path, name, m.content_type, size)
 
         with closing(conn()) as c:
-            cur = c.execute("INSERT INTO reports(user_id,category,description,lat,lon,created_at) VALUES(?,?,?,?,?,?)",
-                            (user["id"], category, description, la, lo, now_ms()))
+            cur = c.execute(
+                "INSERT INTO reports(user_id,category,description,location,lat,lon,created_at) VALUES(?,?,?,?,?,?,?)",
+                (user["id"], category, description, location, la, lo, now_ms()),
+            )
             for _, name, mime, size in saved:
                 c.execute("INSERT INTO media(report_id,kind,filename,mime,size) VALUES(?,?,?,?,?)",
                           (cur.lastrowid, "video" if mime.startswith("video/") else "image", name, mime, size))
             c.commit()
-        return {"id": cur.lastrowid, "status": "pending", "message": "Report received. It will appear publicly after verification."}
+        services.publish_map_update("report_submitted")
+        return {
+            "id": cur.lastrowid,
+            "status": "pending",
+            "message": "Report marked on the map as unverified. It will be reviewed by an administrator.",
+        }
     except Exception:
         discard(); raise
 
 @router.get("")
 def public_reports():
-    return with_media(query("SELECT id,category,description,lat,lon,created_at FROM reports WHERE status='verified' ORDER BY created_at DESC LIMIT 100"))
+    return with_media(query("SELECT id,category,description,location,lat,lon,created_at FROM reports WHERE status='verified' ORDER BY created_at DESC LIMIT 100"))
 
 @router.get("/mine")
 def mine(user=Depends(current_user)):
-    return with_media(query("SELECT id,category,description,lat,lon,status,created_at FROM reports WHERE user_id=? ORDER BY created_at DESC", (user["id"],)))
+    return with_media(query("SELECT id,category,description,location,lat,lon,status,created_at FROM reports WHERE user_id=? ORDER BY created_at DESC", (user["id"],)))
 
 @router.get("/pending", dependencies=[Depends(require_admin)])
 def pending():
@@ -99,8 +110,5 @@ def set_status(report_id: int, b: StatusIn):
     if b.status not in ("verified", "rejected"): raise err(400, "status must be verified or rejected")
     _, n = run("UPDATE reports SET status=? WHERE id=?", (b.status, report_id))
     if not n: raise err(404, "Report not found")
-    if b.status == "verified":
-        rows = query("SELECT category FROM reports WHERE id=?", (report_id,))
-        if rows and rows[0]["category"] == "road_blockage":
-            services.publish_map_update("road_blockage_verified")
+    services.publish_map_update("report_status_updated")
     return {"ok": True}
