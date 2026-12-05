@@ -742,8 +742,6 @@ html::before {
 .poi-div-icon { border: 0 !important; background: transparent !important; }
 .poi-marker { display: grid; place-items: center; width: 27px; height: 27px; border: 2px solid #fff; border-radius: 50%; color: #fff; font-size: .72rem; font-weight: 850; box-shadow: 0 2px 8px rgba(0,0,0,.52); }
 .poi-hospital { background: #d94359; }.poi-fire-station { background: #e8792d; }
-.map-tiles-standard { filter: grayscale(.72) saturate(.56) brightness(.56) contrast(1.08); }
-.map-tiles-satellite { filter: saturate(.62) brightness(.62) contrast(1.1); }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #101d31; color: #f4f8ff; border: 1px solid var(--line); }
 .leaflet-popup-content { font-size: 12px; }
 .leaflet-control-zoom { overflow: hidden; border: 1px solid var(--line) !important; border-radius: 12px !important; box-shadow: 0 6px 18px rgba(0,0,0,.25) !important; }
