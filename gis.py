@@ -3,10 +3,10 @@ from typing import Optional
 from fastapi import APIRouter, Query
 
 try:
-    from .core import err, haversine_km, now_ms, query, valid_coords
+    from .core import err, haversine_km, now_ms, query, rate_limit, valid_coords
     from . import services
 except ImportError:
-    from core import err, haversine_km, now_ms, query, valid_coords
+    from core import err, haversine_km, now_ms, query, rate_limit, valid_coords
     import services
 
 router = APIRouter(prefix="/api/gis", tags=["gis"])
@@ -63,3 +63,21 @@ def geo_alerts(
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [a["lon"], a["lat"]]},
          "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in nearby]}
+
+@router.get("/geojson/places", dependencies=[rate_limit(10, 60)])
+def geo_places(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    radius_km: float = Query(25, gt=0, le=50),
+):
+    places = services.nearby_places(lat, lon, radius_km)
+    return {"type": "FeatureCollection", "features": [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [place["lon"], place["lat"]]},
+            "properties": {
+                key: place[key] for key in ("id", "category", "name", "address", "distance_km")
+            },
+        }
+        for place in places
+    ]}

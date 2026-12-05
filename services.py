@@ -197,6 +197,47 @@ def geocode(q):
         "type": r.get("feature_code")
     } for r in fallback.get("results", [])]
 
+def nearby_places(lat, lon, radius_km=25):
+    places, seen = [], set()
+    for category in ("hospital", "fire_station"):
+        params = urlencode({
+            "q": category.replace("_", " "),
+            "lat": f"{lat:.5f}",
+            "lon": f"{lon:.5f}",
+            "limit": 50,
+            "osm_tag": "amenity:" + category,
+        })
+        data = fetch_json("https://photon.komoot.io/api/?" + params, _ua(), ttl=600)
+        for feature in data.get("features", []):
+            properties = feature.get("properties") or {}
+            coordinates = (feature.get("geometry") or {}).get("coordinates", [])
+            if len(coordinates) < 2 or properties.get("osm_value") != category:
+                continue
+            place_lat, place_lon = float(coordinates[1]), float(coordinates[0])
+            distance = haversine_km(lat, lon, place_lat, place_lon)
+            if distance > radius_km:
+                continue
+            key = (category, properties.get("osm_id"), round(place_lat, 5), round(place_lon, 5))
+            if key in seen:
+                continue
+            seen.add(key)
+            default_name = "Hospital" if category == "hospital" else "Fire station"
+            street = " ".join(filter(None, (properties.get("housenumber"), properties.get("street"))))
+            address = ", ".join(filter(None, (
+                street, properties.get("city"), properties.get("state"), properties.get("postcode")
+            )))
+            places.append({
+                "id": f"{properties.get('osm_type')}/{properties.get('osm_id')}",
+                "category": category,
+                "name": properties.get("name") or properties.get("name:en") or default_name,
+                "address": address,
+                "lat": place_lat,
+                "lon": place_lon,
+                "distance_km": round(distance, 1),
+            })
+    places.sort(key=lambda place: place["distance_km"])
+    return places
+
 def reverse(lat, lon):
     r = fetch_json(f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lon}", _ua(), ttl=600)
     return {"name": r.get("display_name"), "address": r.get("address", {})}
@@ -312,6 +353,9 @@ def _publish(alert):
     if _loop:
         for q in list(_subscribers):
             _loop.call_soon_threadsafe(lambda q=q: q.put_nowait(alert) if not q.full() else None)
+
+def publish_map_update(kind):
+    _publish({"type": "map_update", "kind": kind, "created_at": now_ms()})
 
 def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, source="admin"):
     ts = now_ms()

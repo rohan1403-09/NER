@@ -17,5 +17,7 @@ in `env.example`.
 
 Location search is worldwide. The map shows a 10 km estimated landslide-risk
 zone and verified road-blockage reports within 25 km of the selected location.
-Road reports come from this app's verified community submissions; this is not
-an authoritative live road-closure feed.
+Nearby hospitals and fire stations come from OpenStreetMap and refresh every
+15 minutes. Verified road reports trigger a live map refresh when approved and
+are polled every 30 seconds as a fallback. Road reports come from this app's
+community submissions; this is not an authoritative live road-closure feed.

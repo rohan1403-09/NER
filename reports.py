@@ -8,8 +8,10 @@ from pydantic import BaseModel
 
 try:
     from .core import UPLOAD_DIR, conn, current_user, err, now_ms, query, require_admin, run, valid_coords
+    from . import services
 except ImportError:
     from core import UPLOAD_DIR, conn, current_user, err, now_ms, query, require_admin, run, valid_coords
+    import services
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -97,4 +99,8 @@ def set_status(report_id: int, b: StatusIn):
     if b.status not in ("verified", "rejected"): raise err(400, "status must be verified or rejected")
     _, n = run("UPDATE reports SET status=? WHERE id=?", (b.status, report_id))
     if not n: raise err(404, "Report not found")
+    if b.status == "verified":
+        rows = query("SELECT category FROM reports WHERE id=?", (report_id,))
+        if rows and rows[0]["category"] == "road_blockage":
+            services.publish_map_update("road_blockage_verified")
     return {"ok": True}

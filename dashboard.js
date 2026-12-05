@@ -20,8 +20,9 @@
         k: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         p: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
     };
-    const ALERT_REFRESH_MS = 60_000;
+    const ALERT_REFRESH_MS = 30_000;
     const WEATHER_REFRESH_MS = 10 * 60_000;
+    const PLACES_REFRESH_MS = 15 * 60_000;
     const MAP_REPORT_RADIUS_KM = 25;
     const RISK_ZONE_RADIUS_METERS = 10_000;
     let stream = null;
@@ -33,16 +34,20 @@
     let locationRevision = 0;
     let alertsTimer;
     let weatherTimer;
+    let placesTimer;
     let gisRequestId = 0;
     let weatherRequestId = 0;
     let alertsRequestId = 0;
+    let placesRequestId = 0;
     let tileStatus = "Map loading…";
     let gisStatus = "GIS layers loading…";
+    let poiStatus = "";
     let mapResizeObserver;
 
     const hazardLayer = window.L ? L.layerGroup() : null;
     const reportLayer = window.L ? L.layerGroup() : null;
     const riskLayer = window.L ? L.layerGroup() : null;
+    const poiLayer = window.L ? L.layerGroup() : null;
 
     function showError(message) {
         locationError.textContent = message;
@@ -69,8 +74,10 @@
         }
         if (alertsTimer) window.clearInterval(alertsTimer);
         if (weatherTimer) window.clearInterval(weatherTimer);
+        if (placesTimer) window.clearInterval(placesTimer);
         alertsTimer = null;
         weatherTimer = null;
+        placesTimer = null;
         currentCoordinates = null;
         document.getElementById("dashboardSection").hidden = true;
         document.getElementById("loginSection").hidden = false;
@@ -82,13 +89,14 @@
 
     function renderMapStatus() {
         if (!mapStatus) return;
-        mapStatus.textContent = [tileStatus, gisStatus].filter(Boolean).join(" · ");
+        mapStatus.textContent = [tileStatus, gisStatus, poiStatus].filter(Boolean).join(" · ");
     }
 
     function initMap() {
         if (!window.L || liveMap) return;
         liveMap = L.map(map, { zoomControl: false, attributionControl: true }).setView([28.6692, 77.4538], 11);
         liveMap.attributionControl.setPrefix(false);
+        liveMap.attributionControl.addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>');
         L.control.zoom({ position: "topright" }).addTo(liveMap);
         if (window.ResizeObserver) {
             mapResizeObserver = new window.ResizeObserver(function () {
@@ -99,6 +107,7 @@
         hazardLayer.addTo(liveMap);
         reportLayer.addTo(liveMap);
         riskLayer.addTo(liveMap);
+        poiLayer.addTo(liveMap);
         setBaseLayer("m");
     }
 
@@ -253,6 +262,64 @@
         }
     }
 
+    function poiIcon(category) {
+        const isHospital = category === "hospital";
+        const className = isHospital ? "poi-hospital" : "poi-fire-station";
+        const symbol = isHospital ? "H" : "F";
+        return L.divIcon({
+            className: "poi-div-icon",
+            html: '<span class="poi-marker ' + className + '">' + symbol + "</span>",
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+        });
+    }
+
+    async function loadNearbyPlaces(lat, lon, revision) {
+        if (!poiLayer || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const requestId = ++placesRequestId;
+        poiStatus = "Loading nearby hospitals and fire stations…";
+        renderMapStatus();
+        try {
+            const data = await api("/api/gis/geojson/places?lat=" + lat + "&lon=" + lon +
+                "&radius_km=" + MAP_REPORT_RADIUS_KM);
+            if (revision !== locationRevision || requestId !== placesRequestId) return;
+            poiLayer.clearLayers();
+            const features = data.features || [];
+            features.forEach(function (feature) {
+                if (!feature.geometry || !feature.geometry.coordinates) return;
+                const [placeLon, placeLat] = feature.geometry.coordinates;
+                const properties = feature.properties || {};
+                if (properties.category !== "hospital" && properties.category !== "fire_station") return;
+                const marker = L.marker([placeLat, placeLon], { icon: poiIcon(properties.category) });
+                const popup = document.createElement("div");
+                const title = document.createElement("strong");
+                title.textContent = String(properties.name || (properties.category === "hospital" ? "Hospital" : "Fire station"));
+                popup.append(title, document.createElement("br"), document.createTextNode(
+                    (properties.category === "hospital" ? "Hospital" : "Fire station") +
+                    (properties.distance_km == null ? "" : " · " + properties.distance_km + " km away")
+                ));
+                if (properties.address) {
+                    popup.append(document.createElement("br"), document.createTextNode(String(properties.address)));
+                }
+                marker.bindPopup(popup).addTo(poiLayer);
+            });
+            const hospitals = features.filter(function (feature) {
+                return feature.properties && feature.properties.category === "hospital";
+            }).length;
+            const fireStations = features.filter(function (feature) {
+                return feature.properties && feature.properties.category === "fire_station";
+            }).length;
+            poiStatus = `${hospitals} hospitals · ${fireStations} fire stations within ${MAP_REPORT_RADIUS_KM} km`;
+        } catch (error) {
+            if (revision === locationRevision && requestId === placesRequestId) {
+                console.warn("Could not load nearby places.", error);
+                poiStatus = "Nearby places unavailable: " + error.message;
+            }
+        } finally {
+            if (requestId === placesRequestId) renderMapStatus();
+        }
+    }
+
     function displayTime(value) {
         const date = value ? new Date(value) : new Date();
         return Number.isNaN(date.getTime())
@@ -342,7 +409,10 @@
             loadAlerts(location.lat, location.lon, revision),
             loadHazardLayers(location.lat, location.lon, revision)
         ];
-        if (includeWeather) requests.push(loadWeather(location.lat, location.lon, revision));
+        if (includeWeather) {
+            requests.push(loadWeather(location.lat, location.lon, revision));
+            requests.push(loadNearbyPlaces(location.lat, location.lon, revision));
+        }
         await Promise.all(requests);
     }
 
@@ -360,12 +430,20 @@
                 loadWeather(location.lat, location.lon, locationRevision);
             }, WEATHER_REFRESH_MS);
         }
+        if (!placesTimer) {
+            placesTimer = window.setInterval(function () {
+                if (document.visibilityState !== "visible" || !currentCoordinates) return;
+                loadNearbyPlaces(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+            }, PLACES_REFRESH_MS);
+        }
     }
 
     function updateLocation(lat, lon, addUserMarker) {
         currentCoordinates = { lat: Number(lat), lon: Number(lon) };
         locationRevision += 1;
         if (riskLayer) riskLayer.clearLayers();
+        if (poiLayer) poiLayer.clearLayers();
+        poiStatus = "Loading nearby hospitals and fire stations…";
         showMap([currentCoordinates.lat, currentCoordinates.lon]);
         if (addUserMarker && liveMap) {
             if (userMarker) liveMap.removeLayer(userMarker);
@@ -395,6 +473,12 @@
         stream.onmessage = function (event) {
             try {
                 const alert = JSON.parse(event.data);
+                if (alert.type === "map_update") {
+                    if (currentCoordinates) {
+                        loadHazardLayers(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
+                    }
+                    return;
+                }
                 addAlert(alert, true);
                 const notificationDot = document.querySelector(".notification-dot");
                 if (notificationDot) notificationDot.classList.add("is-visible");
