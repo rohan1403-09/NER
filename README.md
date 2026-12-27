@@ -7,7 +7,19 @@ stations.
 
 ## First-time setup
 
-1. In Supabase SQL Editor, run `database/schema.sql`.
+1. Set up the GitHub Actions deployment before pushing to `main`:
+
+   - Add the repository variable `SUPABASE_PROJECT_ID` with the project ref
+     from your Supabase project URL.
+   - Add repository secrets `SUPABASE_ACCESS_TOKEN` and
+     `SUPABASE_DB_PASSWORD`.
+   - The workflow applies `supabase/migrations/` to the linked project when
+     migration files change on `main`. The initial migration creates the
+     tables and row-level security policies for an empty database.
+
+   For manual setup instead, run `database/schema.sql` in the Supabase SQL
+   Editor. Do not manually apply the schema and then run the initial migration.
+
 2. Copy `env.example` to `.env` and fill in every value below:
 
    - `JWT_SECRET` — at least 32 random characters.
@@ -18,6 +30,9 @@ stations.
      `EMAIL_PASSWORD`, and `EMAIL_FROM` — `EMAIL_FROM` must be verified by
      your SMTP provider.
    - `GEOCODER_USER_AGENT` — include a contact email for map search.
+
+   Keep `.env` local and out of GitHub. Use GitHub Actions secrets for CI
+   credentials.
 
 3. Install dependencies, then import the supplied CSV reference data:
 

@@ -2,6 +2,7 @@
     const locationForm = document.getElementById("locationForm");
     const locationInput = document.getElementById("locationInput");
     const locationError = document.getElementById("locationError");
+    const dashboardSection = document.getElementById("dashboardSection");
     const map = document.getElementById("map");
     const mapCard = document.getElementById("mapCard");
     const mapStatus = document.getElementById("mapStatus");
@@ -70,7 +71,10 @@
     }
 
     function returnToLogin() {
-        try { sessionStorage.removeItem("token"); }
+        try {
+            sessionStorage.removeItem("token");
+            sessionStorage.removeItem("refreshToken");
+        }
         catch (error) { console.warn("Could not clear the expired session token.", error); }
         if (stream) {
             stream.close();
@@ -548,15 +552,25 @@
     });
 
     function openStream() {
-        if (stream || !window.EventSource) {
-            if (!window.EventSource) setLiveStatus("Live alerts are not supported by this browser.", "error");
-            return;
-        }
-        stream = new EventSource(window.API_BASE + "/api/alerts/stream");
-        stream.onopen = function () { setLiveStatus("Live alerts connected", "connected"); };
-        stream.onmessage = function (event) {
+        if (stream) return;
+        const controller = new AbortController();
+        const connection = {
+            readyState: 0,
+            close: function () {
+                controller.abort();
+                this.readyState = 2;
+                if (stream === connection) stream = null;
+            }
+        };
+        stream = connection;
+
+        function handleMessage(message) {
+            const dataLine = message.split(/\r?\n/).find(function (line) {
+                return line.startsWith("data:");
+            });
+            if (!dataLine) return;
             try {
-                const alert = JSON.parse(event.data);
+                const alert = JSON.parse(dataLine.slice(5).trim());
                 if (alert.type === "map_update") {
                     if (currentCoordinates) {
                         loadHazardLayers(currentCoordinates.lat, currentCoordinates.lon, locationRevision);
@@ -575,30 +589,70 @@
             } catch (error) {
                 setLiveStatus("Received an unreadable alert update.", "error");
             }
-        };
-        stream.onerror = function () {
+        }
+
+        fetch(window.API_BASE + "/api/alerts/stream", {
+            headers: { Authorization: "Bearer " + window.getToken() },
+            signal: controller.signal
+        }).then(async function (response) {
+            if (!response.ok) {
+                const error = new Error("Live alert connection failed (" + response.status + ")");
+                error.status = response.status;
+                throw error;
+            }
+            connection.readyState = 1;
+            setLiveStatus("Live alerts connected", "connected");
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            while (true) {
+                const chunk = await reader.read();
+                if (chunk.done) break;
+                buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, "\n");
+                let boundary = buffer.indexOf("\n\n");
+                while (boundary !== -1) {
+                    handleMessage(buffer.slice(0, boundary));
+                    buffer = buffer.slice(boundary + 2);
+                    boundary = buffer.indexOf("\n\n");
+                }
+            }
+            throw new Error("Live alert stream closed");
+        }).catch(function (error) {
+            if (controller.signal.aborted) return;
+            connection.readyState = 0;
+            if (error.status === 401) {
+                returnToLogin();
+                return;
+            }
             setLiveStatus("Reconnecting to live alerts…", "connecting");
-        };
+            if (stream === connection) stream = null;
+            window.setTimeout(openStream, 5000);
+        });
     }
 
     document.addEventListener("trailsense:loggedin", async function () {
         initMap();
         if (window.initGradientText) window.initGradientText();
         if (liveMap) window.setTimeout(function () { liveMap.invalidateSize(); }, 80);
-        if (window.localPreview) {
-            const dashboardUser = document.getElementById("dashboardUser");
-            if (dashboardUser) dashboardUser.textContent = "Local preview";
-            locationInput.value = "Ghaziabad";
-            updateLocation(28.6692, 77.4538, false);
-            setLiveStatus("Local preview mode", "connected");
-            return;
-        }
-        await loadHistoricalReports();
-        openStream();
         try {
             const user = await api("/api/auth/me");
             const dashboardUser = document.getElementById("dashboardUser");
             if (dashboardUser) dashboardUser.textContent = user.name || user.email || "";
+            const adminNotice = document.getElementById("adminAccessNotice");
+            Array.prototype.forEach.call(dashboardSection.children, function (child) {
+                if (child !== adminNotice && !child.classList.contains("dashboard-header")) {
+                    child.hidden = user.role !== "admin";
+                }
+            });
+            if (adminNotice) {
+                adminNotice.hidden = user.role === "admin";
+                adminNotice.textContent = user.role === "admin"
+                    ? ""
+                    : "Landslide information is restricted to administrators. Contact an administrator to request access.";
+            }
+            if (user.role !== "admin") return;
+            await loadHistoricalReports();
+            openStream();
             if (user.location) locationInput.value = user.location;
 
             if (user.lat != null && user.lon != null) {

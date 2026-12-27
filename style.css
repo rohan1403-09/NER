@@ -1421,25 +1421,6 @@ html,
     padding: 8px 18px;
 }
 
-.local-preview-button {
-    display: inline-flex;
-    margin-top: 14px;
-    padding: 9px 14px;
-    border: 1px solid rgba(180, 255, 214, .35);
-    border-radius: 10px;
-    background: rgba(0, 30, 24, .32);
-    color: rgba(224, 255, 237, .9);
-    font: 600 .78rem/1.2 "Manrope", system-ui, sans-serif;
-    cursor: pointer;
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-}
-
-.local-preview-button:hover {
-    background: rgba(0, 45, 34, .5);
-    border-color: rgba(196, 255, 220, .65);
-}
-
 .map-controls:has(.map-rubber-segment) {
     border: 0;
     background: transparent;

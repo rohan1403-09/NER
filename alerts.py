@@ -23,7 +23,7 @@ class AlertIn(BaseModel):
 class SmsIn(BaseModel):
     phone: str = ""; text: str = ""
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_admin)])
 def list_alerts(lat: Optional[float] = None, lon: Optional[float] = None):
     rows = db.rows("alerts", order="created_at", limit=100)
     for row in rows:
@@ -33,7 +33,7 @@ def list_alerts(lat: Optional[float] = None, lon: Optional[float] = None):
         rows = [a for a in rows if a["lat"] is None or haversine_km(lat, lon, a["lat"], a["lon"]) <= (a["radius_km"] or 25)]
     return rows
 
-@router.get("/stream")
+@router.get("/stream", dependencies=[Depends(require_admin)])
 async def stream():
     """Server-Sent Events: new alerts arrive here in real time."""
     q = services.subscribe()
@@ -63,10 +63,10 @@ def one_off(b: SmsIn):
     if not is_phone(b.phone) or not b.text.strip(): raise err(400, "phone and text required")
     services.send_sms(b.phone, b.text[:300]); return {"sent": True}
 
-@router.get("/inbox")
+@router.get("/inbox", dependencies=[Depends(require_admin)])
 def inbox(user=Depends(current_user)):
     return db.rows("messages", filters={"user_id": user["id"]}, columns="id,alert_id,title,body,channel,status,is_read,created_at", order="created_at", limit=100)
 
-@router.post("/inbox/{msg_id}/read")
+@router.post("/inbox/{msg_id}/read", dependencies=[Depends(require_admin)])
 def mark_read(msg_id: str, user=Depends(current_user)):
     db.update("messages", {"is_read": True}, filters={"id": msg_id, "user_id": user["id"]}); return {"ok": True}

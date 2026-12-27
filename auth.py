@@ -1,17 +1,17 @@
 import logging
 
-import bcrypt
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
+from supabase_auth.errors import AuthError, AuthRetryableError
 
 try:
-    from .core import current_user, err, is_email, rate_limit, sign_token
+    from .core import current_user, err, is_email, rate_limit
     from .database import repositories as db
-    from . import services
+    from .database.supabase_client import SupabaseUnavailable, auth_client
 except ImportError:
-    from core import current_user, err, is_email, rate_limit, sign_token
+    from core import current_user, err, is_email, rate_limit
     from database import repositories as db
-    import services
+    from database.supabase_client import SupabaseUnavailable, auth_client
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 strict = rate_limit(10, 600)
@@ -25,6 +25,11 @@ class Register(BaseModel):
     location: str = ""
 
 
+class Login(BaseModel):
+    email: str = ""
+    password: str = ""
+
+
 class EmailIn(BaseModel):
     email: str = ""
 
@@ -32,58 +37,97 @@ class EmailIn(BaseModel):
 class Verify(BaseModel):
     email: str = ""
     otp: str = ""
-    name: str = ""
 
 
-def _otp_response(email):
-    try:
-        result = services.send_otp(email)
-    except RuntimeError as exc:
-        log.error("Email OTP delivery failed: %s", exc)
-        raise err(502, "Unable to send an email OTP right now. Please try again shortly.") from exc
-    if not result["ok"]:
-        raise err(429, f"Please wait {result['retry_after']}s before requesting another OTP")
-    return {"otpSent": True, **({"devOtp": result["dev_otp"]} if result["dev_otp"] else {})}
+class Logout(BaseModel):
+    refresh_token: str = ""
+
+
+def _auth_failure(exc: AuthError, action: str):
+    log.warning("Supabase Auth %s failed: %s", action, exc)
+    if isinstance(exc, AuthRetryableError):
+        raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
+    return err(400, "Authentication request failed. Check your details and try again.")
+
+
+def _user_token(response):
+    session = response.session
+    return (
+        {
+            "token": session.access_token,
+            "refreshToken": session.refresh_token,
+        }
+        if session
+        else None
+    )
 
 
 @router.post("/register", dependencies=[strict])
 def register(b: Register):
-    if not is_email(b.email):
+    email = b.email.strip().lower()
+    name = b.name.strip()[:80]
+    location = b.location.strip()[:200]
+    if not is_email(email):
         raise err(400, "Enter a valid email")
     if len(b.password) < 8 or len(b.password) > 72:
         raise err(400, "Password must be 8-72 characters")
-    if not b.location.strip() or len(b.location) > 200:
+    if not location:
         raise err(400, "Enter your location")
-
-    email = b.email.strip().lower()
-    existing = db.one("app_users", filters={"email": email, "verified": True})
-    if existing:
-        raise err(409, "An account with this email already exists. Use Login.")
-
-    latitude = longitude = None
     try:
-        results = services.geocode(b.location)
-        if results:
-            latitude, longitude = results[0]["lat"], results[0]["lon"]
-    except Exception:
-        pass
+        response = auth_client().auth.sign_up(
+            {
+                "email": email,
+                "password": b.password,
+                "options": {"data": {"name": name, "location": location}},
+            }
+        )
+    except AuthError as exc:
+        raise _auth_failure(exc, "sign-up")
+    except SupabaseUnavailable as exc:
+        log.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable") from exc
+    if not response.user:
+        raise err(502, "Could not create the account. Try again shortly.")
 
-    password_hash = bcrypt.hashpw(b.password.encode(), bcrypt.gensalt(12)).decode()
-    db.delete("app_users", filters={"email": email, "verified": False})
-    db.insert("app_users", {"email": email, "password_hash": password_hash, "name": b.name.strip()[:80] or None,
-                              "phone": "email:" + email, "location": b.location.strip(),
-                              "latitude": latitude, "longitude": longitude})
-    return _otp_response(email)
+    session = _user_token(response)
+    if session:
+        db.update(
+            "user_profiles",
+            {"email_verified": True},
+            filters={"id": response.user.id},
+        )
+        return {"otpSent": False, **session}
+    return {"otpSent": True}
 
 
 @router.post("/login", dependencies=[strict])
-def login(b: EmailIn):
+def login(b: Login):
     email = b.email.strip().lower()
     if not is_email(email):
         raise err(400, "Enter a valid email")
-    if not db.one("app_users", filters={"email": email, "verified": True}):
-        return {"otpSent": True}
-    return _otp_response(email)
+    if not b.password:
+        raise err(400, "Enter your password")
+    try:
+        response = auth_client().auth.sign_in_with_password(
+            {"email": email, "password": b.password}
+        )
+    except AuthError as exc:
+        log.warning("Supabase Auth sign-in failed: %s", exc)
+        if isinstance(exc, AuthRetryableError):
+            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
+        raise err(401, "Invalid email or password")
+    except SupabaseUnavailable as exc:
+        log.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable") from exc
+    session = _user_token(response)
+    if not response.user or not session:
+        raise err(401, "Invalid email or password")
+    db.update(
+        "user_profiles",
+        {"email_verified": True},
+        filters={"id": response.user.id},
+    )
+    return session
 
 
 @router.post("/otp/resend", dependencies=[strict])
@@ -91,9 +135,14 @@ def resend(b: EmailIn):
     email = b.email.strip().lower()
     if not is_email(email):
         raise err(400, "Enter a valid email")
-    if not db.one("app_users", filters={"email": email}):
-        return {"otpSent": True}
-    return _otp_response(email)
+    try:
+        auth_client().auth.resend({"type": "signup", "email": email})
+    except AuthError as exc:
+        raise _auth_failure(exc, "verification resend")
+    except SupabaseUnavailable as exc:
+        log.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable") from exc
+    return {"otpSent": True}
 
 
 @router.post("/otp/verify", dependencies=[strict])
@@ -101,21 +150,60 @@ def verify(b: Verify):
     email = b.email.strip().lower()
     if not is_email(email) or not (b.otp.isdigit() and len(b.otp) == 6):
         raise err(400, "Enter the 6-digit OTP")
-    ok, message = services.verify_otp(email, b.otp)
-    if not ok:
-        raise err(401, message)
-    user = db.one("app_users", filters={"email": email})
-    if not user:
-        raise err(401, "Invalid OTP. Please try again.")
-    values = {"verified": True}
-    if b.name.strip(): values["name"] = b.name.strip()[:80]
-    db.update("app_users", values, filters={"id": user["id"]})
-    return {"token": sign_token(user)}
+    try:
+        response = auth_client().auth.verify_otp(
+            {"email": email, "token": b.otp, "type": "signup"}
+        )
+    except AuthError as exc:
+        log.warning("Supabase Auth verification failed: %s", exc)
+        if isinstance(exc, AuthRetryableError):
+            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
+        raise err(401, "Invalid or expired verification code")
+    except SupabaseUnavailable as exc:
+        log.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable") from exc
+    session = _user_token(response)
+    if not response.user or not session:
+        raise err(401, "Invalid or expired verification code")
+    db.update(
+        "user_profiles",
+        {"email_verified": True},
+        filters={"id": response.user.id},
+    )
+    return session
+
+
+@router.post("/logout")
+def logout(
+    b: Logout,
+    authorization: str = Header(None),
+    user=Depends(current_user),
+):
+    if not b.refresh_token:
+        raise err(400, "Session refresh token is required")
+    token = authorization[7:]
+    try:
+        client = auth_client()
+        client.auth.set_session(token, b.refresh_token)
+        client.auth.sign_out()
+    except AuthError as exc:
+        raise _auth_failure(exc, "sign-out")
+    except SupabaseUnavailable as exc:
+        log.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable") from exc
+    return {"ok": True}
 
 
 @router.get("/me")
 def me(user=Depends(current_user)):
-    result = db.one("app_users", filters={"id": user["id"]}, columns="id,name,email,location,latitude,longitude")
-    if not result:
-        raise err(404, "User not found")
-    return {**result, "lat": result.pop("latitude"), "lon": result.pop("longitude")}
+    return {
+        "id": user["id"],
+        "name": user["full_name"],
+        "email": user["email"],
+        "location": user["location"],
+        "lat": user["latitude"],
+        "lon": user["longitude"],
+        "role": user["role"],
+        "district": user["district"],
+        "state": user["state"],
+    }

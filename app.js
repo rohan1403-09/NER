@@ -5,26 +5,25 @@
     const loginSection = document.getElementById("loginSection");
     const backToSignInButton = document.getElementById("backToSignInButton");
     const loginForm = document.getElementById("loginForm");
-      const loginEmailInput = document.getElementById("loginEmailInput");
+    const loginEmailInput = document.getElementById("loginEmailInput");
+    const signOutButton = document.getElementById("signOutButton");
+    const dashboardSection = document.getElementById("dashboardSection");
     const otpSection = document.getElementById("otpSection");
-    const otpInput = document.getElementById("otpInput");
-      const otpHelp = document.getElementById("otpHelp");
-    const localHost = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+    const otpHelp = document.getElementById("otpHelp");
 
-    document.querySelectorAll("[data-local-preview]").forEach(function (button) {
-        if (!localHost) {
-            button.remove();
-            return;
+    function showDashboard(session) {
+        try {
+            sessionStorage.setItem("token", session.token);
+            sessionStorage.setItem("refreshToken", session.refreshToken);
+        } catch (e) {
+            throw new Error("Browser storage is unavailable. Enable session storage to sign in.");
         }
-        button.addEventListener("click", function () {
-            window.localPreview = true;
-            signInSection.hidden = true;
-            loginSection.hidden = true;
-            otpSection.hidden = true;
-            document.getElementById("dashboardSection").hidden = false;
-            document.dispatchEvent(new CustomEvent("trailsense:loggedin"));
-        });
-    });
+        signInSection.hidden = true;
+        loginSection.hidden = true;
+        otpSection.hidden = true;
+        dashboardSection.hidden = false;
+        document.dispatchEvent(new CustomEvent("trailsense:loggedin"));
+    }
 
     function formError(form, message) {
         let p = form.querySelector(".form-error");
@@ -47,7 +46,8 @@
         fromSection.hidden = true;
         otpSection.hidden = false;
         if (otpHelp) otpHelp.textContent = "Enter the 6-digit code sent to " + email + ".";
-        otpInput.focus();
+        const otpInput = document.querySelector("#reactCodeSlots .code-slots__input");
+        if (otpInput) otpInput.focus();
     }
 
     async function submit(form, section, path, payload, name) {
@@ -56,8 +56,8 @@
         button.disabled = true;
         try {
             const data = await api(path, { method: "POST", json: payload });
-            if (data.devOtp) console.info("DEV OTP (console email provider):", data.devOtp);
-            goToOtp(section, payload.email, name);
+            if (data.token) showDashboard(data);
+            else goToOtp(section, payload.email, name);
         } catch (e) {
             formError(form, e.message);
         } finally {
@@ -92,7 +92,32 @@
         event.preventDefault();
         const d = new FormData(loginForm);
         submit(loginForm, loginSection, "/api/auth/login", {
-            email: String(d.get("email") || "").trim()
+            email: String(d.get("email") || "").trim(),
+            password: String(d.get("password") || "")
         }, "");
+    });
+
+    signOutButton.addEventListener("click", async function () {
+        signOutButton.disabled = true;
+        try {
+            await api("/api/auth/logout", {
+                method: "POST",
+                json: { refresh_token: sessionStorage.getItem("refreshToken") || "" }
+            });
+        } catch (e) {
+            console.error("Could not invalidate the Supabase session.", e);
+        } finally {
+            try {
+                sessionStorage.removeItem("token");
+                sessionStorage.removeItem("refreshToken");
+                sessionStorage.removeItem("pendingEmail");
+                sessionStorage.removeItem("pendingName");
+            } catch (e) {
+                console.warn("Could not clear browser session data.", e);
+            }
+            dashboardSection.hidden = true;
+            signInSection.hidden = false;
+            signOutButton.disabled = false;
+        }
     });
 })();

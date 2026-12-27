@@ -1,17 +1,19 @@
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 try:
+    from .core import require_admin
     from . import services
 except ImportError:
+    from core import require_admin
     import services
 
 router = APIRouter(prefix="/api/weather", tags=["weather"])
 LAT = Query(..., ge=-90, le=90); LON = Query(..., ge=-180, le=180)
 
 # Values for the dashboard cards (RAINFALL / SOIL MOISTURE) plus the risk level
-@router.get("/dashboard")
+@router.get("/dashboard", dependencies=[Depends(require_admin)])
 def dashboard(lat: float = LAT, lon: float = LON):
     r = services.assess(lat, lon)
     return {"rainfallMmPerHr": r["inputs"]["rainfall_mm_per_hr"], "soilMoisturePct": r["inputs"]["soil_moisture_pct"],

@@ -60,7 +60,6 @@
 
                 </form>
             </section>
-            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
             <section class="signin-extra"></section>
         </section>
 
@@ -68,15 +67,17 @@
             <button id="backToSignInButton" class="login-back-button" type="button">Back to sign in</button>
             <p class="login-eyebrow">TRAIL SENSE</p>
             <h1 class="login-title">Welcome back</h1>
-            <p class="login-description">Enter your email address to receive a verification code.</p>
+            <p class="login-description">Sign in with your email and password.</p>
             <form id="loginForm" class="login-form">
                 <label for="loginEmailInput">Email</label>
                 <input id="loginEmailInput" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
 
-                <button class="login-submit-button" type="submit">Continue</button>
+                <label for="loginPasswordInput">Password</label>
+                <input id="loginPasswordInput" name="password" type="password" autocomplete="current-password" required>
+
+                <button class="login-submit-button" type="submit">Sign in</button>
                 <p id="loginError" class="form-error" role="alert" aria-live="polite" hidden></p>
             </form>
-            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
         </section>
 
         <section id="otpSection" class="otp-section" hidden>
@@ -88,7 +89,6 @@
                 <p id="otpError" class="form-error" role="alert" aria-live="polite" hidden></p>
                 <button id="resendOtpButton" class="resend-otp-button" type="button">Resend OTP</button>
             </form>
-            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
         </section>
 
         <!-- ==================== DASHBOARD (restyled to match reference) ==================== -->
@@ -104,12 +104,14 @@
                     <span class="dashboard-brand-text"><strong>Trail Sense</strong><small>Explore | Inform | Respond</small></span>
                 </a>
                 <p id="dashboardUser" class="dashboard-user" aria-live="polite"></p>
+                <button id="signOutButton" class="login-back-button" type="button">Sign out</button>
                 <button class="notification-button" type="button" aria-label="Notifications" aria-pressed="false">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2h-15l1.5-2Z"/><path d="M10 21h4"/></svg>
                     <span class="notification-dot" aria-hidden="true"></span>
                 </button>
             </header>
 
+            <p id="adminAccessNotice" class="live-status" role="status" hidden></p>
             <section class="dashboard-intro" id="dashboardHome">
                 <p class="dashboard-eyebrow">A SAFER TOMORROW</p>
             <h1 class="dashboard-heading">

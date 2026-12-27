@@ -118,6 +118,26 @@ def build_reference_records(data_dir: Path = DATA_DIR) -> list[dict]:
     return reference_records
 
 
+def build_landslide_signs(data_dir: Path = DATA_DIR) -> list[dict]:
+    """Build the normalized crack-sign records from the signs reference CSV."""
+    records = _read_records(data_dir / "landslide_data_8.csv")
+    signs = []
+    for _, record in records:
+        try:
+            sign_id = int(record["No."])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Invalid sign number in landslide_data_8.csv") from exc
+        signs.append(
+            {
+                "id": sign_id,
+                "crack": record["Cracks"],
+                "description": record["Description"],
+                "image_url": record.get("image link") or None,
+            }
+        )
+    return signs
+
+
 def build_history_geojson(records: list[dict]) -> dict:
     """Group approximate map points by state and keep the source rows for popups."""
     grouped = defaultdict(list)

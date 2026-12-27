@@ -43,6 +43,20 @@ def client() -> Client:
     return _client
 
 
+def auth_client() -> Client:
+    """Create an isolated public-key client for one user's Auth request."""
+    if create_client is None:
+        raise SupabaseUnavailable("The supabase package is not installed")
+    url = os.getenv("SUPABASE_URL", "").strip()
+    anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    key = anon_key or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    if not url or not key:
+        raise SupabaseUnavailable(
+            "SUPABASE_URL and SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY must be configured on the backend"
+        )
+    return create_client(url, key)
+
+
 def reset_for_tests() -> None:
     global _client
     with _lock:

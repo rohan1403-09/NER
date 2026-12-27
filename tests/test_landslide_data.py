@@ -1,9 +1,20 @@
 import unittest
 
-from database.landslide_data import build_history_geojson, build_reference_records
+from database.landslide_data import (
+    build_history_geojson,
+    build_landslide_signs,
+    build_reference_records,
+)
 
 
 class LandslideReferenceDataTests(unittest.TestCase):
+    def test_loads_all_signs_from_dataset_eight(self):
+        signs = build_landslide_signs()
+
+        self.assertEqual(len(signs), 5)
+        self.assertEqual(signs[0]["crack"], "Tension crack")
+        self.assertTrue(signs[0]["image_url"].startswith("https://"))
+
     def test_imports_all_supplied_csv_rows_and_only_maps_geographic_sources(self):
         records = build_reference_records()
 

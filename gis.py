@@ -1,14 +1,14 @@
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 try:
-    from .core import err, haversine_km, rate_limit, valid_coords
+    from .core import err, haversine_km, rate_limit, require_admin, valid_coords
     from .database import repositories as db
     from .database.landslide_data import build_history_geojson
     from . import services
 except ImportError:
-    from core import err, haversine_km, rate_limit, valid_coords
+    from core import err, haversine_km, rate_limit, require_admin, valid_coords
     from database import repositories as db
     from database.landslide_data import build_history_geojson
     import services
@@ -25,7 +25,7 @@ def reverse(lat: float = LAT, lon: float = LON): return services.reverse(lat, lo
 @router.get("/terrain")
 def terrain(lat: float = LAT, lon: float = LON): return services.slope_at(lat, lon)
 
-@router.get("/risk")
+@router.get("/risk", dependencies=[Depends(require_admin)])
 def risk(lat: float = LAT, lon: float = LON): return services.assess(lat, lon)
 
 # GeoJSON layers for any web map (Leaflet, Mapbox, OpenLayers, Google Maps data layer)
@@ -36,7 +36,7 @@ def _nearby(rows, lat, lon, radius_km):
         raise err(400, "Provide both lat and lon to filter nearby map features")
     return [row for row in rows if haversine_km(lat, lon, row["lat"], row["lon"]) <= radius_km]
 
-@router.get("/geojson/reports")
+@router.get("/geojson/reports", dependencies=[Depends(require_admin)])
 def geo_reports(
     lat: Optional[float] = Query(None, ge=-90, le=90),
     lon: Optional[float] = Query(None, ge=-180, le=180),
@@ -49,7 +49,7 @@ def geo_reports(
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
          "properties": {k: r[k] for k in ("id", "category", "description", "location", "status", "created_at")}} for r in rows]}
 
-@router.get("/geojson/alerts")
+@router.get("/geojson/alerts", dependencies=[Depends(require_admin)])
 def geo_alerts(
     lat: Optional[float] = Query(None, ge=-90, le=90),
     lon: Optional[float] = Query(None, ge=-180, le=180),
@@ -71,7 +71,7 @@ def geo_alerts(
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [a["lon"], a["lat"]]},
          "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in nearby]}
 
-@router.get("/geojson/history")
+@router.get("/geojson/history", dependencies=[Depends(require_admin)])
 def geo_historical_landslide_data():
     rows = db.rows(
         "landslide_reference_records",

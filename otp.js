@@ -28,6 +28,7 @@
         try {
             const data = await api("/api/auth/otp/verify", { method: "POST", json: { email: auth.email, otp: code, name: auth.name } });
             sessionStorage.setItem("token", data.token);
+            sessionStorage.setItem("refreshToken", data.refreshToken);
             sessionStorage.removeItem("pendingEmail");
             sessionStorage.removeItem("pendingName");
             window.pendingOtp = null;

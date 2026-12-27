@@ -371,7 +371,7 @@ def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, sour
                                   "latitude": lat, "longitude": lon, "radius_km": radius_km, "source": source})
     alert = dict(id=saved["id"], level=level, title=title, body=body, lat=lat, lon=lon, radius_km=radius_km, source=source, created_at=saved["created_at"])
 
-    users = [u for u in db.rows("app_users", filters={"verified": True}, columns="id,phone,latitude,longitude")
+    users = [u for u in db.rows("user_profiles", filters={"email_verified": True}, columns="id,phone,latitude,longitude")
              if lat is None or radius_km is None or (u["latitude"] is not None and haversine_km(lat, lon, u["latitude"], u["longitude"]) <= radius_km)]
     for u in users:
         status = "in-app"
@@ -388,7 +388,7 @@ def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, sour
 # =============================== background monitor ===============================
 def _monitor_once():
     cells, seen = [], set()
-    for user in db.rows("app_users", filters={"verified": True}, columns="latitude,longitude", limit=500):
+    for user in db.rows("user_profiles", filters={"email_verified": True}, columns="latitude,longitude", limit=500):
         if user["latitude"] is None: continue
         cell = (round(user["latitude"], 1), round(user["longitude"], 1))
         if cell not in seen: seen.add(cell); cells.append({"la": cell[0], "lo": cell[1]})

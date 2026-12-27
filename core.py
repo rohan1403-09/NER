@@ -1,5 +1,5 @@
 """Config, database, helpers, auth dependencies."""
-import hmac, math, os, threading, time
+import logging, math, os, threading, time
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -7,16 +7,24 @@ import httpx, jwt
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException, Request
 try:
-    from .database.supabase_client import SupabaseUnavailable, configured as supabase_configured
+    from .database.supabase_client import (
+        SupabaseUnavailable,
+        auth_client,
+        configured as supabase_configured,
+    )
 except ImportError:
-    from database.supabase_client import SupabaseUnavailable, configured as supabase_configured
+    from database.supabase_client import (
+        SupabaseUnavailable,
+        auth_client,
+        configured as supabase_configured,
+    )
+from supabase_auth.errors import AuthError, AuthRetryableError
 
 load_dotenv()
 
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 if len(JWT_SECRET) < 32:
     raise RuntimeError("Set JWT_SECRET (32+ chars) in .env")
-ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
 PRODUCTION = os.getenv("ENV", "development") == "production"
 
 BASE = Path(__file__).resolve().parent.parent
@@ -82,18 +90,35 @@ def rate_limit(limit, window_s):
     return Depends(dep)
 
 # ---------------- auth ----------------
-def sign_token(user):
-    return jwt.encode({"sub": str(user["id"]), "phone": user["phone"], "exp": int(time.time()) + 7 * 86400}, JWT_SECRET, algorithm="HS256")
-
 def current_user(authorization: str = Header(None)):
     if not authorization or not authorization.startswith("Bearer "):
         raise err(401, "Login required")
     try:
-        data = jwt.decode(authorization[7:], JWT_SECRET, algorithms=["HS256"])
-        return {"id": data["sub"], "phone": data["phone"]}
-    except (jwt.PyJWTError, KeyError, ValueError):
+        response = auth_client().auth.get_user(authorization[7:])
+    except SupabaseUnavailable as exc:
+        logging.error("Supabase Auth is not configured: %s", exc)
+        raise err(503, "Authentication service is unavailable")
+    except AuthRetryableError as exc:
+        logging.error("Supabase Auth request failed: %s", exc)
+        raise err(503, "Authentication service is unavailable")
+    except AuthError:
         raise err(401, "Invalid or expired token")
+    auth_user = response.user if response else None
+    if not auth_user:
+        raise err(401, "Invalid or expired token")
+    try:
+        from .database import repositories as db
+    except ImportError:
+        from database import repositories as db
+    profile = db.one(
+        "user_profiles",
+        filters={"id": auth_user.id},
+        columns="id,email,full_name,role,district,state,location,latitude,longitude,phone,email_verified",
+    )
+    if not profile or not profile["email_verified"]:
+        raise err(401, "Email verification is required")
+    return profile
 
-def require_admin(x_admin_key: str = Header(None)):
-    if not ADMIN_API_KEY or not hmac.compare_digest((x_admin_key or "").encode(), ADMIN_API_KEY.encode()):
+def require_admin(user=Depends(current_user)):
+    if user["role"] != "admin":
         raise err(403, "Admin only")

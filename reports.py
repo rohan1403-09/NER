@@ -86,7 +86,7 @@ def create_report(category: str = Form(...), location: str = Form(""), descripti
     except Exception:
         discard(); raise
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_admin)])
 def public_reports():
     return with_media([{**r, "lat": r.pop("latitude"), "lon": r.pop("longitude")} for r in db.rows("reports", filters={"status": "verified"}, order="created_at", limit=100)])
 
