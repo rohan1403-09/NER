@@ -2,7 +2,15 @@ import logging
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
-from supabase_auth.errors import AuthError, AuthRetryableError
+
+try:
+    from supabase_auth.errors import AuthError, AuthRetryableError
+except ImportError:
+    try:
+        from gotrue.errors import AuthError, AuthRetryableError  # type: ignore
+    except ImportError:
+        AuthError = Exception  # type: ignore
+        AuthRetryableError = Exception  # type: ignore
 
 try:
     from .core import current_user, err, is_email, rate_limit
@@ -43,9 +51,9 @@ class Logout(BaseModel):
     refresh_token: str = ""
 
 
-def _auth_failure(exc: AuthError, action: str):
+def _auth_failure(exc: Exception, action: str):
     log.warning("Supabase Auth %s failed: %s", action, exc)
-    if isinstance(exc, AuthRetryableError):
+    if isinstance(exc, AuthRetryableError) and AuthRetryableError is not Exception:
         raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
     return err(400, str(exc) or "Authentication request failed. Check your details and try again.")
 
@@ -99,11 +107,11 @@ def register(b: Register):
                 "options": {"data": {"name": name, "location": location}},
             }
         )
-    except AuthError as exc:
-        raise _auth_failure(exc, "sign-up")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
+    except AuthError as exc:
+        raise _auth_failure(exc, "sign-up")
     if not response.user:
         raise err(502, "Could not create the account. Try again shortly.")
 
@@ -125,14 +133,14 @@ def login(b: Login):
         response = auth_client().auth.sign_in_with_password(
             {"email": email, "password": b.password}
         )
-    except AuthError as exc:
-        log.warning("Supabase Auth sign-in failed: %s", exc)
-        if isinstance(exc, AuthRetryableError):
-            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
-        raise err(401, str(exc) or "Invalid email or password")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
+    except AuthError as exc:
+        log.warning("Supabase Auth sign-in failed: %s", exc)
+        if isinstance(exc, AuthRetryableError) and AuthRetryableError is not Exception:
+            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
+        raise err(401, str(exc) or "Invalid email or password")
     session = _user_token(response)
     if not response.user or not session:
         raise err(401, "Invalid email or password")
@@ -147,11 +155,11 @@ def resend(b: EmailIn):
         raise err(400, "Enter a valid email")
     try:
         auth_client().auth.resend({"type": "signup", "email": email})
-    except AuthError as exc:
-        raise _auth_failure(exc, "verification resend")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
+    except AuthError as exc:
+        raise _auth_failure(exc, "verification resend")
     return {"otpSent": True}
 
 
@@ -164,14 +172,14 @@ def verify(b: Verify):
         response = auth_client().auth.verify_otp(
             {"email": email, "token": b.otp, "type": "signup"}
         )
-    except AuthError as exc:
-        log.warning("Supabase Auth verification failed: %s", exc)
-        if isinstance(exc, AuthRetryableError):
-            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
-        raise err(401, str(exc) or "Invalid or expired verification code")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
+    except AuthError as exc:
+        log.warning("Supabase Auth verification failed: %s", exc)
+        if isinstance(exc, AuthRetryableError) and AuthRetryableError is not Exception:
+            raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
+        raise err(401, str(exc) or "Invalid or expired verification code")
     session = _user_token(response)
     if not response.user or not session:
         raise err(401, "Invalid or expired verification code")
@@ -192,11 +200,11 @@ def logout(
         client = auth_client()
         client.auth.set_session(token, b.refresh_token)
         client.auth.sign_out()
-    except AuthError as exc:
-        raise _auth_failure(exc, "sign-out")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
+    except AuthError as exc:
+        raise _auth_failure(exc, "sign-out")
     return {"ok": True}
 
 
@@ -213,3 +221,4 @@ def me(user=Depends(current_user)):
         "district": user["district"],
         "state": user["state"],
     }
+
