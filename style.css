@@ -526,7 +526,8 @@ html::before {
 }
 .report-form select,
 .report-form textarea,
-.report-form input[type="file"] {
+.report-form input[type="file"],
+.report-form input[type="text"] {
     width: 100%;
     padding: 12px 16px;
     background: rgba(255, 255, 255, 0.08);
@@ -542,7 +543,8 @@ html::before {
 .report-form select option { color: #111; }
 .report-form select:focus,
 .report-form textarea:focus,
-.report-form input[type="file"]:focus {
+.report-form input[type="file"]:focus,
+.report-form input[type="text"]:focus {
     outline: none;
     border-color: rgba(255, 255, 255, 0.55);
     box-shadow: 0 0 12px rgba(255, 255, 255, 0.15);
@@ -739,8 +741,9 @@ html::before {
 .map-card { position: relative; height: clamp(340px, 48vw, 560px); max-width: 860px; margin-top: 16px; overflow: hidden; border: 1px solid rgba(183,222,255,.36); border-radius: 22px; background: #111f31; box-shadow: 0 22px 54px rgba(0,0,0,.34); }
 .map-frame { width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 45%, #1c3048, #0d192a 76%); }
 .map-card .leaflet-container { font-family: "Manrope", system-ui, sans-serif; background: #111f31; }
-.map-tiles-standard { filter: grayscale(.72) saturate(.56) brightness(.56) contrast(1.08); }
-.map-tiles-satellite { filter: saturate(.62) brightness(.62) contrast(1.1); }
+.poi-div-icon { border: 0 !important; background: transparent !important; }
+.poi-marker { display: grid; place-items: center; width: 27px; height: 27px; border: 2px solid #fff; border-radius: 50%; color: #fff; font-size: .72rem; font-weight: 850; box-shadow: 0 2px 8px rgba(0,0,0,.52); }
+.poi-hospital { background: #d94359; }.poi-fire-station { background: #e8792d; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #101d31; color: #f4f8ff; border: 1px solid var(--line); }
 .leaflet-popup-content { font-size: 12px; }
 .leaflet-control-zoom { overflow: hidden; border: 1px solid var(--line) !important; border-radius: 12px !important; box-shadow: 0 6px 18px rgba(0,0,0,.25) !important; }
@@ -758,10 +761,14 @@ html::before {
 .map-fullscreen-button:hover, .current-location-button:hover { color: var(--accent); border-color: rgba(115,213,255,.7); }
 .map-fullscreen-button .icon, .current-location-button .icon { width: 22px; height: 22px; }
 .map-status { position: absolute; z-index: 700; bottom: 47px; left: 12px; max-width: min(65%, 390px); margin: 0; padding: 7px 10px; overflow: hidden; border: 1px solid rgba(183,222,255,.2); border-radius: 12px; background: rgba(8,17,31,.78); color: rgba(240,247,255,.92); font-size: .68rem; line-height: 1.35; text-overflow: ellipsis; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.map-legend { position: absolute; z-index: 700; bottom: 18px; left: 0; display: flex; justify-content: space-around; width: 100%; margin: 0; padding: 13px 10px 9px; color: #fff; list-style: none; background: linear-gradient(transparent, rgba(7,14,25,.86)); font-size: .72rem; font-weight: 700; pointer-events: none; }
+.map-legend { position: absolute; z-index: 700; bottom: 18px; left: 0; display: flex; gap: 12px; justify-content: flex-start; width: 100%; margin: 0; padding: 13px 10px 9px; overflow-x: auto; color: #fff; list-style: none; background: linear-gradient(transparent, rgba(7,14,25,.86)); font-size: .72rem; font-weight: 700; scrollbar-width: none; }
+.map-legend::-webkit-scrollbar { display: none; }
+.map-legend li { flex: 0 0 auto; white-space: nowrap; }
 .map-legend li::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: currentColor; }
 .lg-high { color: #ff9382; }.lg-moderate { color: #ffd166; }.lg-watch { color: #b5c8ff; }.lg-safe { color: #78d6ff; }
-.lg-blockage { color: #ff6d78; }
+.lg-blockage { color: #ff6d78; }.lg-report { color: #38b8e8; }.lg-pending { color: #ffbf47; }
+.lg-hospital { color: #ed6476; }.lg-fire { color: #f4924e; }
+.lg-history { color: #ff9a62; }
 .dashboard-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; max-width: 860px; margin: 28px 0 22px; }
 .dashboard-actions button { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 0; color: #edf6ff; border: 0; background: transparent; font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
 .action-icon { display: grid; place-items: center; width: 60px; height: 60px; border: 1px solid var(--line); border-radius: 19px; background: rgba(13,27,46,.7); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px rgba(255,255,255,.1), 0 8px 22px rgba(0,0,0,.18); transition: transform .18s ease, border-color .18s ease, background .18s ease; }
@@ -817,6 +824,197 @@ html::before {
     .action-icon { width: 52px; height: 52px; border-radius: 16px; }
     .notification-section, .report-form { padding: 14px; }
     .notification-section { gap: 8px 10px; }
+}
+
+/* Unified left sidebar: quick actions above the main navigation. */
+.dashboard-section { padding-left: 250px; padding-right: clamp(20px, 5vw, 68px); }
+.dashboard-nav {
+    left: 20px !important;
+    right: auto !important;
+    top: 50%;
+    width: 212px;
+    min-height: 680px;
+    padding: 18px 14px;
+    gap: 14px;
+    background: rgba(0, 0, 0, .58) !important;
+}
+.dashboard-nav .dashboard-actions {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 0 0 12px;
+    transform: none;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.dashboard-nav .dashboard-actions button { min-height: 58px; height: auto; }
+.dashboard-nav > button { min-height: 72px; height: 72px; }
+.dashboard-nav .dashboard-actions button {
+    display: grid;
+    grid-template-rows: auto auto !important;
+    justify-items: center;
+    align-content: center;
+    gap: 8px;
+    min-height: 92px;
+    height: 92px;
+    padding: 8px 4px;
+    line-height: 1.15;
+}
+.dashboard-nav .dashboard-actions .action-icon {
+    width: 58px;
+    height: 58px;
+    margin: 0;
+}
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 12px; padding-right: 12px; }
+    .dashboard-nav { left: 10px !important; width: 178px; min-height: 610px; padding: 12px 9px; }
+}
+
+/* Keep the main nav left and float quick actions as a separate right rail. */
+.dashboard-section { padding-left: 150px; padding-right: 180px; }
+.dashboard-nav {
+    left: 20px !important;
+    width: 112px;
+    min-height: 0;
+    padding: 14px 8px;
+}
+.dashboard-nav .dashboard-actions {
+    position: fixed !important;
+    z-index: 2100;
+    top: 50%;
+    right: 20px;
+    width: 142px;
+    min-height: 0;
+    margin: 0;
+    padding: 12px 8px;
+    transform: translateY(-50%);
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 20px;
+    background: rgba(0, 0, 0, .62);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+.dashboard-nav .dashboard-actions button { min-height: 76px; height: 76px; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px; padding-right: 108px; }
+    .dashboard-nav { left: 8px !important; width: 68px; }
+    .dashboard-nav .dashboard-actions { right: 8px; width: 92px; padding: 8px 4px; }
+    .dashboard-nav .dashboard-actions button { min-height: 64px; height: 64px; font-size: .6rem; }
+}
+
+/* Right-side navigation variant. */
+.dashboard-section {
+    padding-left: clamp(20px, 5vw, 68px);
+    padding-right: clamp(104px, 12vw, 156px);
+}
+.dashboard-nav {
+    left: auto;
+    right: 16px;
+    background: rgba(0, 0, 0, .62);
+    border-color: rgba(255, 255, 255, .16);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08);
+}
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 12px; padding-right: 90px; }
+    .dashboard-nav { left: auto; right: 8px; }
+}
+
+/* Site background: keep the interface on top of the supplied artwork. */
+html {
+    background: #063f3b url("trail-sense-background.jpg") center / cover fixed no-repeat;
+}
+
+html::before {
+    display: none;
+}
+
+body,
+.page-main {
+    background: transparent;
+    filter: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+html,
+.dashboard-section {
+    filter: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.signin-section,
+.signin-content,
+.login-section {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.login-section::before {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.dashboard-section {
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.dashboard-section::before {
+    background: url("trail-sense-background.jpg") center / cover no-repeat;
+    opacity: 0;
+}
+
+.dashboard-section {
+    --accent: #c9ffe0;
+    --accent-strong: #8ce7b8;
+    --glass: transparent;
+    --glass-strong: transparent;
+    --line: rgba(255, 255, 255, .22);
+}
+
+.location-form,
+.map-card,
+.notification-section,
+.weather-summary,
+.reports-section,
+.report-form,
+.dashboard-nav {
+    border: 1px solid rgba(0, 20, 18, .38);
+    background: rgba(0, 24, 22, .42);
+    box-shadow: 0 12px 34px rgba(0, 16, 14, .22), inset 0 1px rgba(255, 255, 255, .1);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+
+.map-card {
+    background: rgba(0, 24, 22, .28);
+}
+
+.dashboard-header > .notification-button,
+.action-icon,
+.map-controls,
+.map-fullscreen-button,
+.current-location-button {
+    border-color: rgba(0, 20, 18, .38);
+    background: rgba(0, 24, 22, .48);
+    box-shadow: 0 10px 26px rgba(0, 16, 14, .2), inset 0 1px rgba(255, 255, 255, .1);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
 }
 
 
@@ -907,6 +1105,8 @@ html::before {
 .otp-section .code-slots__row {
     display: flex;
     gap: 12px;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
 }
 
 .otp-section .code-slots__slot {
@@ -961,4 +1161,409 @@ html::before {
     .otp-section .otp-heading { font-size: 30px; }
     .otp-section .code-slots__row { gap: 8px; }
     .otp-section .code-slots__slot { height: 54px; border-radius: 10px; }
+}
+
+/* Consistent dark glass cards across every screen. */
+.signin-content,
+.login-section,
+.otp-section,
+.location-form,
+.map-card,
+.notification-section,
+.weather-summary,
+.reports-section,
+.report-form,
+.dashboard-nav {
+    border: 1px solid rgba(0, 20, 18, .38);
+    background: rgba(0, 24, 22, .42);
+    box-shadow: 0 12px 34px rgba(0, 16, 14, .22), inset 0 1px rgba(255, 255, 255, .1);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+
+.signin-content,
+.login-section,
+.otp-section {
+    border-radius: 18px;
+}
+
+.signin-content::before,
+.login-section::before,
+.otp-section::before {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* Refined first-page typography. */
+.signin-section {
+    align-items: center;
+    text-align: center;
+    padding-top: clamp(48px, 9vh, 96px);
+}
+
+.welcome-heading {
+    margin-bottom: 18px;
+    color: rgba(231, 255, 243, .82);
+    font-size: clamp(.75rem, 1.6vw, 1rem);
+    font-weight: 800;
+    letter-spacing: .34em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.aware-line,
+.prepared-line {
+    line-height: .92;
+    letter-spacing: -.075em;
+}
+
+.aware-text,
+.prepared-text {
+    display: inline-block;
+    font-family: "Manrope", system-ui, sans-serif;
+    font-size: clamp(2.2rem, 5.5vw, 3.8rem);
+    font-weight: 800;
+    text-shadow: 0 8px 30px rgba(0, 27, 22, .28);
+    background: linear-gradient(105deg, #09271d 0%, #43b879 52%, #d7ffe7 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+}
+
+/* Final two-rail layout. */
+.dashboard-section { padding-left: 150px; padding-right: 180px; }
+.dashboard-nav { left: 20px !important; right: auto !important; width: 112px; min-height: 0; padding: 14px 8px; }
+.dashboard-nav .dashboard-actions { position: fixed !important; z-index: 2100; top: 50%; right: 20px; left: auto; width: 142px; min-height: 0; margin: 0; padding: 12px 8px; transform: translateY(-50%); border: 1px solid rgba(255,255,255,.14); border-radius: 20px; background: rgba(0,0,0,.62); box-shadow: 0 12px 34px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.08); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.dashboard-nav .dashboard-actions button { min-height: 76px; height: 76px; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px; padding-right: 108px; }
+    .dashboard-nav { left: 8px !important; width: 68px; }
+    .dashboard-nav .dashboard-actions { right: 8px; width: 92px; padding: 8px 4px; }
+    .dashboard-nav .dashboard-actions button { min-height: 64px; height: 64px; font-size: .6rem; }
+}
+
+/* Two separate vertical rails: main navigation left, quick actions right. */
+.dashboard-section { padding-left: 150px; padding-right: 180px; }
+.dashboard-nav { left: 20px !important; right: auto !important; width: 112px; min-height: 0; padding: 14px 8px; }
+.dashboard-nav .dashboard-actions {
+    position: fixed !important;
+    z-index: 2100;
+    top: 50%;
+    right: 20px;
+    left: auto;
+    width: 142px;
+    min-height: 0;
+    margin: 0;
+    padding: 12px 8px;
+    transform: translateY(-50%);
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 20px;
+    background: rgba(0, 0, 0, .62);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+.dashboard-nav .dashboard-actions button { min-height: 76px; height: 76px; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px; padding-right: 108px; }
+    .dashboard-nav { left: 8px !important; width: 68px; }
+    .dashboard-nav .dashboard-actions { right: 8px; width: 92px; padding: 8px 4px; }
+    .dashboard-nav .dashboard-actions button { min-height: 64px; height: 64px; font-size: .6rem; }
+}
+
+/* Unified left sidebar: quick actions above the main navigation. */
+.dashboard-section { padding-left: 250px; padding-right: clamp(20px, 5vw, 68px); }
+.dashboard-nav {
+    left: 20px !important;
+    right: auto !important;
+    width: 212px;
+    min-height: 680px;
+    padding: 18px 14px;
+    gap: 14px;
+    background: rgba(0, 0, 0, .58) !important;
+}
+.dashboard-nav .dashboard-actions {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 0 0 12px;
+    transform: none;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.dashboard-nav .dashboard-actions button { min-height: 58px; height: auto; }
+.dashboard-nav > button { min-height: 72px; height: 72px; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 12px; padding-right: 12px; }
+    .dashboard-nav { left: 10px !important; width: 178px; min-height: 610px; padding: 12px 9px; }
+}
+
+/* Final navigation split: main nav left, quick actions right. */
+.dashboard-section {
+    padding-left: clamp(104px, 12vw, 156px);
+    padding-right: clamp(170px, 19vw, 230px);
+}
+.dashboard-nav {
+    left: 16px !important;
+    right: auto !important;
+    background: rgba(0, 0, 0, .62) !important;
+}
+.dashboard-actions {
+    position: fixed;
+    z-index: 1000;
+    top: 50%;
+    right: 16px;
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 142px;
+    margin: 0;
+    padding: 12px 8px;
+    transform: translateY(-50%);
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 20px;
+    background: rgba(0, 0, 0, .62);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+}
+.dashboard-actions button { min-height: 76px; padding: 6px 4px; border-radius: 14px; }
+.dashboard-actions button:hover { background: rgba(6, 182, 212, .18); }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px; padding-right: 108px; }
+    .dashboard-nav { left: 8px !important; right: auto !important; }
+    .dashboard-actions { right: 8px; width: 92px; padding: 8px 4px; }
+    .dashboard-actions button { min-height: 64px; font-size: .6rem; }
+}
+
+.aware-text {
+    color: transparent;
+}
+
+.prepared-text {
+    color: transparent;
+    font-style: italic;
+}
+
+.intro-text {
+    max-width: 570px;
+    margin: 22px auto 30px;
+    color: rgba(239, 255, 247, .82);
+    font-size: clamp(.95rem, 2vw, 1.15rem);
+    line-height: 1.55;
+    letter-spacing: .015em;
+}
+
+.signin-heading {
+    margin-bottom: 16px;
+    color: #edfff5;
+    font-size: 1.35rem;
+    letter-spacing: .04em;
+}
+
+.location-input-heading {
+    margin: 14px 0 2px;
+    color: rgba(226, 255, 239, .76);
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+}
+
+.signin-section {
+    align-items: flex-start;
+    text-align: left;
+    min-height: 100svh;
+    padding: clamp(24px, 4vh, 48px) clamp(20px, 5vw, 56px);
+}
+
+.intro-text {
+    margin: 14px 0 18px;
+    max-width: 500px;
+    font-size: .92rem;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.signin-content {
+    margin: 0 auto;
+    padding: 20px 24px;
+    border-color: rgba(0, 20, 18, .26);
+    background: rgba(0, 24, 22, .28);
+    box-shadow: 0 10px 28px rgba(0, 16, 14, .14), inset 0 1px rgba(255, 255, 255, .08);
+}
+
+.signin-content .signin-heading {
+    margin-bottom: 8px;
+}
+
+.signin-content input {
+    margin: 5px 0;
+    padding: 10px 14px;
+    text-align: left;
+}
+
+.signin-content .location-input-heading {
+    margin: 8px 0 0;
+}
+
+.signin-content .submit-button,
+.signin-content .login-button {
+    padding: 8px 18px;
+}
+
+.local-preview-button {
+    display: inline-flex;
+    margin-top: 14px;
+    padding: 9px 14px;
+    border: 1px solid rgba(180, 255, 214, .35);
+    border-radius: 10px;
+    background: rgba(0, 30, 24, .32);
+    color: rgba(224, 255, 237, .9);
+    font: 600 .78rem/1.2 "Manrope", system-ui, sans-serif;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+}
+
+.local-preview-button:hover {
+    background: rgba(0, 45, 34, .5);
+    border-color: rgba(196, 255, 220, .65);
+}
+
+.map-controls:has(.map-rubber-segment) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.map-rubber-segment { min-width: 250px; }
+
+/* Dashboard navigation as a left glass sidebar. */
+.dashboard-section { padding-left: clamp(104px, 12vw, 156px); }
+.dashboard-nav {
+    position: fixed !important;
+    display: grid !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    z-index: 2000 !important;
+    top: 50%;
+    bottom: auto;
+    left: 16px;
+    width: 112px;
+    padding: 14px 8px;
+    transform: translateY(-50%);
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-flow: row !important;
+    grid-auto-columns: auto !important;
+    gap: 12px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 20px;
+    background: rgba(0, 24, 22, .28);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 12px 34px rgba(0, 16, 14, .2), inset 0 1px rgba(255, 255, 255, .08);
+}
+.dashboard-nav button,
+.dashboard-nav .rubber-segment__item { min-width: 0; width: 100%; min-height: 64px; height: 64px; padding: 5px 4px; gap: 7px; border-radius: 14px; white-space: normal; }
+.dashboard-nav button { grid-template-rows: 24px auto; }
+.dashboard-nav button.active,
+.dashboard-nav button:hover { background: rgba(6, 182, 212, .18); }
+
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px; padding-right: 12px; }
+    .dashboard-nav { left: 8px; width: 96px; padding: 10px 5px; }
+    .dashboard-nav button,
+    .dashboard-nav .rubber-segment__item { min-height: 58px; height: 58px; font-size: .62rem; }
+}
+
+/* Restore the original first-page text scale with a subtle dark-green gradient. */
+.signin-section {
+    align-items: flex-start;
+    text-align: left;
+    padding-top: 32px;
+}
+
+.welcome-heading {
+    margin-bottom: 0;
+    color: #fff;
+    font-size: 2em;
+    font-weight: 700;
+    letter-spacing: normal;
+    line-height: normal;
+    text-transform: none;
+}
+
+.aware-line,
+.prepared-line {
+    line-height: normal;
+    letter-spacing: normal;
+}
+
+.aware-text,
+.prepared-text {
+    font-size: 2em;
+    font-weight: 700;
+    font-style: normal;
+    background: linear-gradient(105deg, #e7fff0 0%, #68c995 48%, #0b3022 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    text-shadow: 0 3px 16px rgba(0, 20, 14, .22);
+}
+
+/* Unified left sidebar: quick actions above the main navigation. */
+.dashboard-section { padding-left: 250px; padding-right: clamp(20px, 5vw, 68px); }
+.dashboard-nav {
+    left: 20px !important;
+    right: auto !important;
+    width: 212px;
+    min-height: 680px;
+    padding: 18px 14px;
+    gap: 14px;
+    background: rgba(0, 0, 0, .58) !important;
+}
+.dashboard-nav .dashboard-actions {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+    margin: 0;
+    padding: 0 0 12px;
+    transform: none;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.dashboard-nav .dashboard-actions button { min-height: 58px; height: auto; }
+.dashboard-nav > button { min-height: 72px; height: 72px; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 12px; padding-right: 12px; }
+    .dashboard-nav { left: 10px !important; width: 178px; min-height: 610px; padding: 12px 9px; }
+}
+
+/* Final right-side sidebar placement. */
+.dashboard-section { padding-left: clamp(20px, 5vw, 68px); padding-right: clamp(104px, 12vw, 156px); }
+.dashboard-nav { left: auto !important; right: 16px !important; background: rgba(0, 0, 0, .62) !important; }
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 12px; padding-right: 90px; }
+    .dashboard-nav { left: auto !important; right: 8px !important; }
 }

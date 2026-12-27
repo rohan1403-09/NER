@@ -1,21 +1,57 @@
-# NER
-landslide monitoring system for NER
+# Trail Sense
 
-## Email OTP on Vercel
+Trail Sense is a real-time landslide and road-hazard awareness app. It uses
+Supabase as its only persistent database, SMTP for email OTP sign-in, and
+interactive GIS layers for alerts, reports, risk zones, hospitals, and fire
+stations.
 
-Configure these Vercel environment variables and redeploy:
+## First-time setup
 
-- `EMAIL_MODE=brevo_api`
-- `BREVO_API_KEY` with a Brevo API key
-- `EMAIL_FROM` with a sender verified in Brevo
+1. In Supabase SQL Editor, run `database/schema.sql`.
+2. Copy `env.example` to `.env` and fill in every value below:
 
-The Brevo HTTPS API is used instead of SMTP for serverless deployments. Other
-hosts that allow outbound SMTP can use `EMAIL_MODE=smtp` with the SMTP settings
-in `env.example`.
+   - `JWT_SECRET` — at least 32 random characters.
+   - `ADMIN_API_KEY` — protects alert publishing and report review routes.
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` — backend only; never add
+     the service-role key to browser JavaScript.
+   - `EMAIL_MODE=smtp`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`,
+     `EMAIL_PASSWORD`, and `EMAIL_FROM` — `EMAIL_FROM` must be verified by
+     your SMTP provider.
+   - `GEOCODER_USER_AGENT` — include a contact email for map search.
 
-## Location search and map
+3. Install dependencies, then import the supplied CSV reference data:
 
-Location search is worldwide. The map shows a 10 km estimated landslide-risk
-zone and verified road-blockage reports within 25 km of the selected location.
-Road reports come from this app's verified community submissions; this is not
-an authoritative live road-closure feed.
+   ```powershell
+   pip install -r requirements.txt
+   python -m database.import_landslide_data
+   ```
+
+   The importer is safe to rerun. The map's History control groups records by
+   state and uses an approximate state-reference point because the CSVs do not
+   provide coordinates for individual incidents.
+
+4. Start the app:
+
+   ```powershell
+   python -m uvicorn main:app --host 127.0.0.1 --port 4000 --reload
+   ```
+
+5. Open `http://127.0.0.1:4000`.
+
+## Optional integrations
+
+- Weather and terrain endpoints use keyless Open-Meteo/NASA services.
+- Twilio or MSG91 enables SMS for high-risk alerts.
+- IMD configuration enables the optional city-weather provider.
+
+## Map behaviour
+
+The map shows a weather-modelled 10 km risk area, nearby active alerts,
+community reports, and nearby hospitals/fire stations. Reports are marked as
+unverified until an administrator verifies them. Community road reports are
+not an official road-closure feed. The History control displays state-level
+records imported from the supplied CSVs; its markers are approximate references,
+not incident coordinates or current alerts.
+
+Registration stores the account in Supabase and saves only a bcrypt password
+hash. Subsequent logins use the account email and a one-time verification code.

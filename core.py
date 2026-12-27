@@ -1,12 +1,15 @@
 """Config, database, helpers, auth dependencies."""
-import hmac, math, os, sqlite3, threading, time
+import hmac, math, os, threading, time
 from collections import defaultdict, deque
-from contextlib import closing
 from pathlib import Path
 
 import httpx, jwt
 from dotenv import load_dotenv
 from fastapi import Depends, Header, HTTPException, Request
+try:
+    from .database.supabase_client import SupabaseUnavailable, configured as supabase_configured
+except ImportError:
+    from database.supabase_client import SupabaseUnavailable, configured as supabase_configured
 
 load_dotenv()
 
@@ -17,62 +20,15 @@ ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
 PRODUCTION = os.getenv("ENV", "development") == "production"
 
 BASE = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.getenv("DATA_DIR", BASE / "data")); DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE / "uploads")); UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-DB_PATH = DATA_DIR / "trailsense.db"
 
-# ---------------- database (stdlib sqlite3) ----------------
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users(
-  id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, name TEXT,
-  phone TEXT UNIQUE NOT NULL, location TEXT, lat REAL, lon REAL,
-  verified INTEGER DEFAULT 0, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS otps(
-  phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
-  attempts INTEGER DEFAULT 0, last_sent INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS alerts(
-  id INTEGER PRIMARY KEY, level TEXT NOT NULL, title TEXT NOT NULL, body TEXT,
-  lat REAL, lon REAL, radius_km REAL, source TEXT, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS messages(
-  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  alert_id INTEGER, title TEXT, body TEXT, channel TEXT, status TEXT,
-  is_read INTEGER DEFAULT 0, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS reports(
-  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  category TEXT NOT NULL, description TEXT, lat REAL, lon REAL,
-  status TEXT DEFAULT 'pending', created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS media(
-  id INTEGER PRIMARY KEY, report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-  kind TEXT, filename TEXT, mime TEXT, size INTEGER);
-"""
-
-def conn():
-    c = sqlite3.connect(DB_PATH, timeout=10)
-    c.row_factory = sqlite3.Row
-    c.execute("PRAGMA foreign_keys=ON")
-    return c
-
-def init_db():
-    with closing(conn()) as c:
-        c.execute("PRAGMA journal_mode=WAL")
-        c.executescript(SCHEMA)
-
-def query(sql, args=()):
-    with closing(conn()) as c:
-        return [dict(r) for r in c.execute(sql, args).fetchall()]
-
-def one(sql, args=()):
-    rows = query(sql, args)
-    return rows[0] if rows else None
-
-def run(sql, args=()):
-    """Execute a write. Returns (lastrowid, rowcount)."""
-    with closing(conn()) as c:
-        cur = c.execute(sql, args)
-        c.commit()
-        return cur.lastrowid, cur.rowcount
+def require_supabase():
+    """Fail fast when the required Supabase backend has not been configured."""
+    if not supabase_configured():
+        raise SupabaseUnavailable("Configure Supabase before starting Trail Sense; see database/schema.sql")
 
 now_ms = lambda: int(time.time() * 1000)
+now_iso = lambda: __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
 
 # ---------------- helpers ----------------
 class UpstreamError(Exception):
@@ -134,7 +90,7 @@ def current_user(authorization: str = Header(None)):
         raise err(401, "Login required")
     try:
         data = jwt.decode(authorization[7:], JWT_SECRET, algorithms=["HS256"])
-        return {"id": int(data["sub"]), "phone": data["phone"]}
+        return {"id": data["sub"], "phone": data["phone"]}
     except (jwt.PyJWTError, KeyError, ValueError):
         raise err(401, "Invalid or expired token")
 

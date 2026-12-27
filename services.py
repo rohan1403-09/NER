@@ -1,4 +1,4 @@
-"""Email/SMS OTP, GIS, IMD/weather, satellite, risk model, alert dispatch and background monitor."""
+"""Email/SMS OTP, GIS, keyless weather, risk model, alert dispatch and monitor."""
 import asyncio, hashlib, hmac, logging, math, os, secrets, smtplib, threading, time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -7,9 +7,11 @@ from urllib.parse import urlencode
 import httpx
 
 try:
-    from .core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms, one, query, run)
+    from .core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms)
+    from .database import repositories as db
 except ImportError:
-    from core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms, one, query, run)
+    from core import (JWT_SECRET, PRODUCTION, UpstreamError, fetch_json, haversine_km, now_ms)
+    from database import repositories as db
 
 log = logging.getLogger("trailsense")
 
@@ -107,37 +109,40 @@ def _hash(email, code):
     return hmac.new(JWT_SECRET.encode(), f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
 
 def send_otp(email):
-    now = now_ms()
-    row = one("SELECT last_sent FROM otps WHERE phone=?", (email,))
-    if row and now - row["last_sent"] < OTP_COOLDOWN_MS:
-        return {"ok": False, "retry_after": math.ceil((OTP_COOLDOWN_MS - (now - row["last_sent"])) / 1000)}
+    now = datetime.now(timezone.utc)
+    row = db.one("otps", filters={"email": email})
+    if row:
+        last = datetime.fromisoformat(row["last_sent"].replace("Z", "+00:00"))
+        elapsed = (now - last).total_seconds() * 1000
+        if elapsed < OTP_COOLDOWN_MS:
+            return {"ok": False, "retry_after": math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000)}
     code = f"{secrets.randbelow(1_000_000):06d}"
-    run("""INSERT INTO otps(phone,code_hash,expires_at,attempts,last_sent) VALUES(?,?,?,0,?)
-           ON CONFLICT(phone) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at,
-           attempts=0, last_sent=excluded.last_sent""", (email, _hash(email, code), now + OTP_TTL_MS, now))
+    db.upsert("otps", {"email": email, "code_hash": _hash(email, code),
+                         "expires_at": (now + timedelta(milliseconds=OTP_TTL_MS)).isoformat(),
+                         "attempts": 0, "last_sent": now.isoformat()}, on_conflict="email")
     try:
         send_email(email, "Your Trail Sense verification code",
                    f"Your Trail Sense OTP is {code}. It is valid for 5 minutes. Do not share it.")
     except Exception:
-        run("DELETE FROM otps WHERE phone=?", (email,))
+        db.delete("otps", filters={"email": email})
         raise
     dev = (not PRODUCTION) and _email_provider() == "console"
     return {"ok": True, "dev_otp": code if dev else None}
 
 def verify_otp(email, code):
-    row = one("SELECT * FROM otps WHERE phone=?", (email,))
+    row = db.one("otps", filters={"email": email})
     if not row:
         return False, "No OTP requested for this email"
-    if now_ms() > row["expires_at"]:
-        run("DELETE FROM otps WHERE phone=?", (email,))
+    if datetime.now(timezone.utc) > datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")):
+        db.delete("otps", filters={"email": email})
         return False, "OTP expired. Request a new one."
     if row["attempts"] >= OTP_MAX_ATTEMPTS:
-        run("DELETE FROM otps WHERE phone=?", (email,))
+        db.delete("otps", filters={"email": email})
         return False, "Too many attempts. Request a new OTP."
-    run("UPDATE otps SET attempts=attempts+1 WHERE phone=?", (email,))
+    db.update("otps", {"attempts": row["attempts"] + 1}, filters={"email": email})
     if not hmac.compare_digest(_hash(email, code), row["code_hash"]):
         return False, "Invalid OTP. Please try again."
-    run("DELETE FROM otps WHERE phone=?", (email,))
+    db.delete("otps", filters={"email": email})
     return True, None
 
 # =============================== GIS ===============================
@@ -197,6 +202,47 @@ def geocode(q):
         "type": r.get("feature_code")
     } for r in fallback.get("results", [])]
 
+def nearby_places(lat, lon, radius_km=25):
+    places, seen = [], set()
+    for category in ("hospital", "fire_station"):
+        params = urlencode({
+            "q": category.replace("_", " "),
+            "lat": f"{lat:.5f}",
+            "lon": f"{lon:.5f}",
+            "limit": 50,
+            "osm_tag": "amenity:" + category,
+        })
+        data = fetch_json("https://photon.komoot.io/api/?" + params, _ua(), ttl=600)
+        for feature in data.get("features", []):
+            properties = feature.get("properties") or {}
+            coordinates = (feature.get("geometry") or {}).get("coordinates", [])
+            if len(coordinates) < 2 or properties.get("osm_value") != category:
+                continue
+            place_lat, place_lon = float(coordinates[1]), float(coordinates[0])
+            distance = haversine_km(lat, lon, place_lat, place_lon)
+            if distance > radius_km:
+                continue
+            key = (category, properties.get("osm_id"), round(place_lat, 5), round(place_lon, 5))
+            if key in seen:
+                continue
+            seen.add(key)
+            default_name = "Hospital" if category == "hospital" else "Fire station"
+            street = " ".join(filter(None, (properties.get("housenumber"), properties.get("street"))))
+            address = ", ".join(filter(None, (
+                street, properties.get("city"), properties.get("state"), properties.get("postcode")
+            )))
+            places.append({
+                "id": f"{properties.get('osm_type')}/{properties.get('osm_id')}",
+                "category": category,
+                "name": properties.get("name") or properties.get("name:en") or default_name,
+                "address": address,
+                "lat": place_lat,
+                "lon": place_lon,
+                "distance_km": round(distance, 1),
+            })
+    places.sort(key=lambda place: place["distance_km"])
+    return places
+
 def reverse(lat, lon):
     r = fetch_json(f"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={lat}&lon={lon}", _ua(), ttl=600)
     return {"name": r.get("display_name"), "address": r.get("address", {})}
@@ -233,11 +279,16 @@ def conditions(lat, lon):
     d = fetch_json("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
                    "&current=temperature_2m,precipitation&hourly=precipitation,soil_moisture_3_to_9cm"
                    "&past_days=3&forecast_days=2&timezone=auto" % (lat, lon), ttl=600)
-    times, rain, soil = d["hourly"]["time"], d["hourly"]["precipitation"], d["hourly"]["soil_moisture_3_to_9cm"]
+    hourly = d.get("hourly", {})
+    times = hourly.get("time", [])
+    rain = hourly.get("precipitation", [])
+    soil = hourly.get("soil_moisture_3_to_9cm", [])
+    if not times or not rain:
+        raise UpstreamError("Open-Meteo returned no hourly weather data")
     key = d["current"]["time"][:13] + ":00"
     i = times.index(key) if key in times else min(71, len(times) - 1)
     total = lambda a, b: round(sum(v or 0 for v in rain[max(a, 0):b]), 1)
-    sm = soil[i]
+    sm = soil[i] if i < len(soil) else None
     return {
         "temperature_c": d["current"].get("temperature_2m"),
         "observed_at": d["current"].get("time"),
@@ -247,7 +298,7 @@ def conditions(lat, lon):
         "source": "open-meteo",
     }
 
-# =============================== satellite ===============================
+# =============================== keyless weather history ===============================
 def gibs_layers(date=None):
     """NASA GIBS tile templates (keyless) for map overlays in Leaflet/OpenLayers/Mapbox."""
     day = date or (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -279,9 +330,8 @@ def assess(lat, lon):
         terrain = slope_at(lat, lon)
     except Exception:
         terrain = None
-    week_ago = now_ms() - 7 * 86400_000
-    nearby = sum(1 for r in query("SELECT lat,lon FROM reports WHERE status='verified' AND created_at>? AND lat IS NOT NULL", (week_ago,))
-                 if haversine_km(lat, lon, r["lat"], r["lon"]) <= 10)
+    nearby = sum(1 for r in db.rows("reports", filters={"status": "verified"}, limit=500)
+                 if haversine_km(lat, lon, r["latitude"], r["longitude"]) <= 10)
     factors = {
         "rain_24h": _tier(w["rain_24h"], [(100, 35), (50, 26), (25, 16), (10, 8)]),
         "rain_72h": _tier(w["rain_72h"], [(200, 20), (100, 12), (50, 6)]),
@@ -313,14 +363,16 @@ def _publish(alert):
         for q in list(_subscribers):
             _loop.call_soon_threadsafe(lambda q=q: q.put_nowait(alert) if not q.full() else None)
 
-def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, source="admin"):
-    ts = now_ms()
-    alert_id, _ = run("INSERT INTO alerts(level,title,body,lat,lon,radius_km,source,created_at) VALUES(?,?,?,?,?,?,?,?)",
-                      (level, title, body, lat, lon, radius_km, source, ts))
-    alert = dict(id=alert_id, level=level, title=title, body=body, lat=lat, lon=lon, radius_km=radius_km, source=source, created_at=ts)
+def publish_map_update(kind):
+    _publish({"type": "map_update", "kind": kind, "created_at": now_ms()})
 
-    users = [u for u in query("SELECT id,phone,lat,lon FROM users WHERE verified=1")
-             if lat is None or radius_km is None or (u["lat"] is not None and haversine_km(lat, lon, u["lat"], u["lon"]) <= radius_km)]
+def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, source="admin"):
+    saved = db.insert("alerts", {"alert_type": title, "severity": level, "message": body,
+                                  "latitude": lat, "longitude": lon, "radius_km": radius_km, "source": source})
+    alert = dict(id=saved["id"], level=level, title=title, body=body, lat=lat, lon=lon, radius_km=radius_km, source=source, created_at=saved["created_at"])
+
+    users = [u for u in db.rows("app_users", filters={"verified": True}, columns="id,phone,latitude,longitude")
+             if lat is None or radius_km is None or (u["latitude"] is not None and haversine_km(lat, lon, u["latitude"], u["longitude"]) <= radius_km)]
     for u in users:
         status = "in-app"
         if level in SMS_LEVELS:
@@ -328,21 +380,25 @@ def create_alert(level, title, body="", lat=None, lon=None, radius_km=None, sour
                 send_sms(u["phone"], f"[Trail Sense {level.upper()}] {title}. {body}"[:300]); status = "sms-sent"
             except Exception as e:
                 log.error("SMS failed for user %s: %s", u["id"], e); status = "sms-failed"
-        run("INSERT INTO messages(user_id,alert_id,title,body,channel,status,created_at) VALUES(?,?,?,?,?,?,?)",
-            (u["id"], alert_id, title, body, "sms+app" if level in SMS_LEVELS else "app", status, ts))
+        db.insert("messages", {"user_id": u["id"], "alert_id": saved["id"], "title": title, "body": body,
+                               "channel": "sms+app" if level in SMS_LEVELS else "app", "status": status})
     _publish(alert)
     return {"alert": alert, "recipients": len(users)}
 
 # =============================== background monitor ===============================
 def _monitor_once():
-    cells = query("SELECT ROUND(lat,1) la, ROUND(lon,1) lo FROM users WHERE verified=1 AND lat IS NOT NULL GROUP BY la,lo LIMIT 200")
+    cells, seen = [], set()
+    for user in db.rows("app_users", filters={"verified": True}, columns="latitude,longitude", limit=500):
+        if user["latitude"] is None: continue
+        cell = (round(user["latitude"], 1), round(user["longitude"], 1))
+        if cell not in seen: seen.add(cell); cells.append({"la": cell[0], "lo": cell[1]})
     for c in cells:
         try:
             r = assess(c["la"], c["lo"])
             if r["level"] not in ("high", "critical"):
                 continue
-            recent = query("SELECT lat,lon FROM alerts WHERE source='auto' AND created_at>?", (now_ms() - 6 * 3600_000,))
-            if any(haversine_km(a["lat"], a["lon"], c["la"], c["lo"]) < 15 for a in recent):
+            recent = db.rows("alerts", filters={"source": "auto"}, columns="latitude,longitude", limit=100)
+            if any(a["latitude"] is not None and haversine_km(a["latitude"], a["longitude"], c["la"], c["lo"]) < 15 for a in recent):
                 continue
             i = r["inputs"]
             create_alert(r["level"], f"Landslide risk {r['level'].upper()} in your area",

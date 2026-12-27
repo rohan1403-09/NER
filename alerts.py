@@ -6,10 +6,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 try:
-    from .core import current_user, err, haversine_km, is_phone, now_ms, query, require_admin, run, valid_coords
+    from .core import current_user, err, haversine_km, is_phone, require_admin, valid_coords
+    from .database import repositories as db
     from . import services
 except ImportError:
-    from core import current_user, err, haversine_km, is_phone, now_ms, query, require_admin, run, valid_coords
+    from core import current_user, err, haversine_km, is_phone, require_admin, valid_coords
+    from database import repositories as db
     import services
 
 router = APIRouter(prefix="/api/alerts", tags=["alerts"])
@@ -23,7 +25,10 @@ class SmsIn(BaseModel):
 
 @router.get("")
 def list_alerts(lat: Optional[float] = None, lon: Optional[float] = None):
-    rows = query("SELECT * FROM alerts WHERE created_at>? ORDER BY created_at DESC LIMIT 100", (now_ms() - 7 * 86400_000,))
+    rows = db.rows("alerts", order="created_at", limit=100)
+    for row in rows:
+        row.update({"level": row.pop("severity"), "title": row.pop("alert_type"), "body": row.pop("message"),
+                    "lat": row.pop("latitude"), "lon": row.pop("longitude")})
     if valid_coords(lat, lon):
         rows = [a for a in rows if a["lat"] is None or haversine_km(lat, lon, a["lat"], a["lon"]) <= (a["radius_km"] or 25)]
     return rows
@@ -60,8 +65,8 @@ def one_off(b: SmsIn):
 
 @router.get("/inbox")
 def inbox(user=Depends(current_user)):
-    return query("SELECT id,alert_id,title,body,channel,status,is_read,created_at FROM messages WHERE user_id=? ORDER BY created_at DESC LIMIT 100", (user["id"],))
+    return db.rows("messages", filters={"user_id": user["id"]}, columns="id,alert_id,title,body,channel,status,is_read,created_at", order="created_at", limit=100)
 
 @router.post("/inbox/{msg_id}/read")
-def mark_read(msg_id: int, user=Depends(current_user)):
-    run("UPDATE messages SET is_read=1 WHERE id=? AND user_id=?", (msg_id, user["id"])); return {"ok": True}
+def mark_read(msg_id: str, user=Depends(current_user)):
+    db.update("messages", {"is_read": True}, filters={"id": msg_id, "user_id": user["id"]}); return {"ok": True}

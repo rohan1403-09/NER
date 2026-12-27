@@ -3,10 +3,14 @@ from typing import Optional
 from fastapi import APIRouter, Query
 
 try:
-    from .core import err, haversine_km, now_ms, query, valid_coords
+    from .core import err, haversine_km, rate_limit, valid_coords
+    from .database import repositories as db
+    from .database.landslide_data import build_history_geojson
     from . import services
 except ImportError:
-    from core import err, haversine_km, now_ms, query, valid_coords
+    from core import err, haversine_km, rate_limit, valid_coords
+    from database import repositories as db
+    from database.landslide_data import build_history_geojson
     import services
 
 router = APIRouter(prefix="/api/gis", tags=["gis"])
@@ -38,11 +42,12 @@ def geo_reports(
     lon: Optional[float] = Query(None, ge=-180, le=180),
     radius_km: float = Query(25, gt=0, le=500),
 ):
-    rows = query("SELECT id,category,description,lat,lon,created_at FROM reports WHERE status='verified' AND lat IS NOT NULL")
+    rows = db.rows("reports", order="created_at", limit=500)
+    rows = [{**r, "lat": r["latitude"], "lon": r["longitude"]} for r in rows if r["status"] in ("pending", "verified")]
     rows = _nearby(rows, lat, lon, radius_km)
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
-         "properties": {k: r[k] for k in ("id", "category", "description", "created_at")}} for r in rows]}
+         "properties": {k: r[k] for k in ("id", "category", "description", "location", "status", "created_at")}} for r in rows]}
 
 @router.get("/geojson/alerts")
 def geo_alerts(
@@ -50,7 +55,9 @@ def geo_alerts(
     lon: Optional[float] = Query(None, ge=-180, le=180),
     radius_km: float = Query(25, gt=0, le=500),
 ):
-    rows = query("SELECT * FROM alerts WHERE lat IS NOT NULL AND created_at>?", (now_ms() - 7 * 86400_000,))
+    rows = db.rows("alerts", order="created_at", limit=500)
+    rows = [{**r, "lat": r["latitude"], "lon": r["longitude"], "level": r["severity"], "title": r["alert_type"]}
+            for r in rows if r.get("latitude") is not None]
     if lat is None and lon is None:
         nearby = rows
     else:
@@ -63,3 +70,31 @@ def geo_alerts(
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [a["lon"], a["lat"]]},
          "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in nearby]}
+
+@router.get("/geojson/history")
+def geo_historical_landslide_data():
+    rows = db.rows(
+        "landslide_reference_records",
+        columns="source_file,data,state,latitude,longitude,location_precision",
+        limit=1000,
+        descending=False,
+    )
+    return build_history_geojson(rows)
+
+@router.get("/geojson/places", dependencies=[rate_limit(10, 60)])
+def geo_places(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    radius_km: float = Query(25, gt=0, le=50),
+):
+    places = services.nearby_places(lat, lon, radius_km)
+    return {"type": "FeatureCollection", "features": [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [place["lon"], place["lat"]]},
+            "properties": {
+                key: place[key] for key in ("id", "category", "name", "address", "distance_km")
+            },
+        }
+        for place in places
+    ]}

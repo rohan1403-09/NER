@@ -8,14 +8,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 try:
-    from .core import PRODUCTION, UPLOAD_DIR, UpstreamError, init_db
-    from . import alerts, auth, gis, reports, services, weather
+    from .core import PRODUCTION, UPLOAD_DIR, UpstreamError, require_supabase
+    from . import alerts, auth, environment, gis, reports, services, weather
 except ImportError:  # Supports `uvicorn main:app` from this directory.
-    from core import PRODUCTION, UPLOAD_DIR, UpstreamError, init_db
-    import alerts, auth, gis, reports, services, weather
+    from core import PRODUCTION, UPLOAD_DIR, UpstreamError, require_supabase
+    import alerts, auth, environment, gis, reports, services, weather
 
 logging.basicConfig(level=logging.INFO)
-init_db()
+require_supabase()
 
 app = FastAPI(title="Trail Sense API", docs_url=None if PRODUCTION else "/docs", redoc_url=None, openapi_url=None if PRODUCTION else "/openapi.json")
 
@@ -56,7 +56,7 @@ async def startup():
 @app.get("/api/health")
 def health(): return {"ok": True}
 
-for r in (auth, alerts, reports, gis, weather):
+for r in (auth, alerts, reports, gis, weather, environment):
     app.include_router(r.router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 # Serve the web application from this project folder.  Without this mount the

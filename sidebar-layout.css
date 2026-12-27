@@ -1,0 +1,97 @@
+.dashboard-section {
+    padding-left: 150px !important;
+    padding-right: 180px !important;
+}
+
+.dashboard-nav {
+    position: fixed !important;
+    top: 50% !important;
+    bottom: auto !important;
+    left: 20px !important;
+    right: auto !important;
+    width: 112px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 14px 8px !important;
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    grid-template-rows: repeat(4, 64px) !important;
+    grid-auto-flow: row !important;
+    gap: 12px !important;
+    transform: translateY(-50%) !important;
+    margin-top: 0 !important;
+    background: rgba(0, 0, 0, .62) !important;
+}
+
+.dashboard-actions {
+    position: fixed !important;
+    z-index: 2100 !important;
+    top: 50% !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: 20px !important;
+    width: 142px !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 12px 8px !important;
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    grid-auto-rows: minmax(104px, auto) !important;
+    gap: 8px !important;
+    transform: translateY(-50%) !important;
+    border: 1px solid rgba(255, 255, 255, .14) !important;
+    border-radius: 20px !important;
+    background: rgba(0, 0, 0, .62) !important;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .35), inset 0 1px rgba(255, 255, 255, .08) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    backdrop-filter: blur(16px) !important;
+}
+
+.dashboard-actions button {
+    width: 100% !important;
+    min-height: 104px !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 4px !important;
+    display: grid !important;
+    grid-template-rows: auto auto !important;
+    justify-items: center !important;
+    align-content: center !important;
+    gap: 5px !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+    white-space: normal !important;
+}
+
+.dashboard-actions button:hover .action-icon {
+    transform: none !important;
+}
+
+@media (max-width: 560px) {
+    .dashboard-section { padding-left: 90px !important; padding-right: 108px !important; }
+    .dashboard-nav {
+        left: 8px !important;
+        width: 68px !important;
+        grid-template-rows: repeat(4, 58px) !important;
+        gap: 8px !important;
+        padding: 8px 5px !important;
+    }
+    .dashboard-nav button {
+        min-height: 58px !important;
+        height: 58px !important;
+        font-size: .62rem !important;
+    }
+    .dashboard-actions {
+        right: 8px !important;
+        width: 92px !important;
+        padding: 8px 4px !important;
+        max-height: calc(100vh - 16px) !important;
+        overflow-y: auto !important;
+    }
+    .dashboard-actions button {
+        min-height: 96px !important;
+        font-size: .6rem !important;
+    }
+}

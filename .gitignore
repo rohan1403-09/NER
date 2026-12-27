@@ -5,3 +5,5 @@ __pycache__/
 *.py[cod]
 data/
 uploads/
+*.private-key.json
+service-account*.json

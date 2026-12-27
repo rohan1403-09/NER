@@ -1,15 +1,18 @@
 """Photo / video reports of landslides and blocked roads."""
 import uuid
-from contextlib import closing
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel
 
 try:
-    from .core import UPLOAD_DIR, conn, current_user, err, now_ms, query, require_admin, run, valid_coords
+    from .core import UPLOAD_DIR, current_user, err, require_admin, valid_coords
+    from .database import repositories as db
+    from . import services
 except ImportError:
-    from core import UPLOAD_DIR, conn, current_user, err, now_ms, query, require_admin, run, valid_coords
+    from core import UPLOAD_DIR, current_user, err, require_admin, valid_coords
+    from database import repositories as db
+    import services
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
@@ -29,24 +32,27 @@ def signature_ok(path, mime):
 
 def with_media(rows):
     for r in rows:
-        r["media"] = [{**m, "url": "/uploads/" + m["filename"]} for m in
-                      query("SELECT kind,filename,mime,size FROM media WHERE report_id=?", (r["id"],))]
+        r["media"] = [{**m, "url": "/uploads/" + m["filename"]} for m in db.rows("media", filters={"report_id": r["id"]})]
     return rows
 
 @router.post("", status_code=201)
-def create_report(category: str = Form(...), description: str = Form(""), lat: Optional[str] = Form(None), lon: Optional[str] = Form(None),
+def create_report(category: str = Form(...), location: str = Form(""), description: str = Form(""),
+                  lat: Optional[str] = Form(None), lon: Optional[str] = Form(None),
                   media: List[UploadFile] = File(default=[]), user=Depends(current_user)):
     saved = []                                   # [(path, filename, mime, size)]
     def discard():
         for p, *_ in saved: p.unlink(missing_ok=True)
     try:
         if category not in CATEGORIES: raise err(400, "category must be one of " + ", ".join(CATEGORIES))
+        location = location.strip()[:300]
+        if not location: raise err(400, "Choose the location where the problem was observed")
         description = description.strip()[:1000]
         try:
             la = float(lat) if lat else None; lo = float(lon) if lon else None
         except ValueError:
             raise err(400, "Invalid coordinates")
-        if (la is not None or lo is not None) and not valid_coords(la, lo): raise err(400, "Invalid coordinates")
+        if la is None or lo is None or not valid_coords(la, lo):
+            raise err(400, "Choose a valid report location before submitting")
         media = [m for m in media if m.filename]
         if len(media) > MAX_FILES: raise err(400, f"At most {MAX_FILES} files")
         if not media and not description: raise err(400, "Add a photo, video or description")
@@ -66,35 +72,38 @@ def create_report(category: str = Form(...), description: str = Form(""), lat: O
             if not signature_ok(path, m.content_type): raise err(400, "File content does not match its type")
             saved[-1] = (path, name, m.content_type, size)
 
-        with closing(conn()) as c:
-            cur = c.execute("INSERT INTO reports(user_id,category,description,lat,lon,created_at) VALUES(?,?,?,?,?,?)",
-                            (user["id"], category, description, la, lo, now_ms()))
-            for _, name, mime, size in saved:
-                c.execute("INSERT INTO media(report_id,kind,filename,mime,size) VALUES(?,?,?,?,?)",
-                          (cur.lastrowid, "video" if mime.startswith("video/") else "image", name, mime, size))
-            c.commit()
-        return {"id": cur.lastrowid, "status": "pending", "message": "Report received. It will appear publicly after verification."}
+        report = db.insert("reports", {"user_id": user["id"], "category": category, "description": description,
+                                        "location": location, "latitude": la, "longitude": lo})
+        for _, name, mime, size in saved:
+            db.insert("media", {"report_id": report["id"], "kind": "video" if mime.startswith("video/") else "image",
+                                "filename": name, "mime": mime, "size": size})
+        services.publish_map_update("report_submitted")
+        return {
+            "id": report["id"],
+            "status": "pending",
+            "message": "Report marked on the map as unverified. It will be reviewed by an administrator.",
+        }
     except Exception:
         discard(); raise
 
 @router.get("")
 def public_reports():
-    return with_media(query("SELECT id,category,description,lat,lon,created_at FROM reports WHERE status='verified' ORDER BY created_at DESC LIMIT 100"))
+    return with_media([{**r, "lat": r.pop("latitude"), "lon": r.pop("longitude")} for r in db.rows("reports", filters={"status": "verified"}, order="created_at", limit=100)])
 
 @router.get("/mine")
 def mine(user=Depends(current_user)):
-    return with_media(query("SELECT id,category,description,lat,lon,status,created_at FROM reports WHERE user_id=? ORDER BY created_at DESC", (user["id"],)))
+    return with_media([{**r, "lat": r.pop("latitude"), "lon": r.pop("longitude")} for r in db.rows("reports", filters={"user_id": user["id"]}, order="created_at", limit=100)])
 
 @router.get("/pending", dependencies=[Depends(require_admin)])
 def pending():
-    return with_media(query("SELECT * FROM reports WHERE status='pending' ORDER BY created_at"))
+    return with_media([{**r, "lat": r.pop("latitude"), "lon": r.pop("longitude")} for r in db.rows("reports", filters={"status": "pending"}, order="created_at", limit=100, descending=False)])
 
 class StatusIn(BaseModel):
     status: str = ""
 
 @router.patch("/{report_id}/status", dependencies=[Depends(require_admin)])
-def set_status(report_id: int, b: StatusIn):
+def set_status(report_id: str, b: StatusIn):
     if b.status not in ("verified", "rejected"): raise err(400, "status must be verified or rejected")
-    _, n = run("UPDATE reports SET status=? WHERE id=?", (b.status, report_id))
-    if not n: raise err(404, "Report not found")
+    if not db.update("reports", {"status": b.status}, filters={"id": report_id}): raise err(404, "Report not found")
+    services.publish_map_update("report_status_updated")
     return {"ok": True}

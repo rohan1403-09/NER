@@ -5,10 +5,12 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 try:
-    from .core import current_user, err, is_email, now_ms, one, rate_limit, run, sign_token
+    from .core import current_user, err, is_email, rate_limit, sign_token
+    from .database import repositories as db
     from . import services
 except ImportError:
-    from core import current_user, err, is_email, now_ms, one, rate_limit, run, sign_token
+    from core import current_user, err, is_email, rate_limit, sign_token
+    from database import repositories as db
     import services
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -54,24 +56,23 @@ def register(b: Register):
         raise err(400, "Enter your location")
 
     email = b.email.strip().lower()
-    existing = one("SELECT 1 FROM users WHERE verified=1 AND email=?", (email,))
+    existing = db.one("app_users", filters={"email": email, "verified": True})
     if existing:
         raise err(409, "An account with this email already exists. Use Login.")
 
-    lat = lon = None
+    latitude = longitude = None
     try:
         results = services.geocode(b.location)
         if results:
-            lat, lon = results[0]["lat"], results[0]["lon"]
+            latitude, longitude = results[0]["lat"], results[0]["lon"]
     except Exception:
         pass
 
     password_hash = bcrypt.hashpw(b.password.encode(), bcrypt.gensalt(12)).decode()
-    run("DELETE FROM users WHERE verified=0 AND email=?", (email,))
-    run(
-        "INSERT INTO users(email,password_hash,name,phone,location,lat,lon,created_at) VALUES(?,?,?,?,?,?,?,?)",
-        (email, password_hash, b.name.strip()[:80] or None, "email:" + email, b.location.strip(), lat, lon, now_ms()),
-    )
+    db.delete("app_users", filters={"email": email, "verified": False})
+    db.insert("app_users", {"email": email, "password_hash": password_hash, "name": b.name.strip()[:80] or None,
+                              "phone": "email:" + email, "location": b.location.strip(),
+                              "latitude": latitude, "longitude": longitude})
     return _otp_response(email)
 
 
@@ -80,7 +81,7 @@ def login(b: EmailIn):
     email = b.email.strip().lower()
     if not is_email(email):
         raise err(400, "Enter a valid email")
-    if not one("SELECT 1 FROM users WHERE email=? AND verified=1", (email,)):
+    if not db.one("app_users", filters={"email": email, "verified": True}):
         return {"otpSent": True}
     return _otp_response(email)
 
@@ -90,7 +91,7 @@ def resend(b: EmailIn):
     email = b.email.strip().lower()
     if not is_email(email):
         raise err(400, "Enter a valid email")
-    if not one("SELECT 1 FROM users WHERE email=?", (email,)):
+    if not db.one("app_users", filters={"email": email}):
         return {"otpSent": True}
     return _otp_response(email)
 
@@ -103,17 +104,18 @@ def verify(b: Verify):
     ok, message = services.verify_otp(email, b.otp)
     if not ok:
         raise err(401, message)
-    user = one("SELECT * FROM users WHERE email=?", (email,))
+    user = db.one("app_users", filters={"email": email})
     if not user:
         raise err(401, "Invalid OTP. Please try again.")
-    run("UPDATE users SET verified=1, name=COALESCE(?,name) WHERE id=?",
-        (b.name.strip()[:80] or None, user["id"]))
+    values = {"verified": True}
+    if b.name.strip(): values["name"] = b.name.strip()[:80]
+    db.update("app_users", values, filters={"id": user["id"]})
     return {"token": sign_token(user)}
 
 
 @router.get("/me")
 def me(user=Depends(current_user)):
-    result = one("SELECT id,name,email,location,lat,lon FROM users WHERE id=?", (user["id"],))
+    result = db.one("app_users", filters={"id": user["id"]}, columns="id,name,email,location,latitude,longitude")
     if not result:
         raise err(404, "User not found")
-    return result
+    return {**result, "lat": result.pop("latitude"), "lon": result.pop("longitude")}

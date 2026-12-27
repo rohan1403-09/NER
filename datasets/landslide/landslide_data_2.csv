@@ -1,0 +1,9 @@
+﻿Parameter,Unit,Importance in landslide prediction
+Volumetric Water Content (VWC),% or m³/m³,Measures water present in soil
+Soil Moisture at Different Depths,%,Detects water accumulation below the surface
+Soil Saturation Level,%,Indicates how close soil is to saturation
+Soil Water Potential,kPa,Indicates how strongly soil holds water
+Soil Moisture Change Rate,%/hour,Detects rapid increases in soil moisture
+Soil Infiltration Rate,mm/hour,Measures how quickly water enters the soil
+Soil Drainage Rate,mm/hour,Measures how quickly excess water leaves soil
+Antecedent Soil Moisture,%,Measures how wet the soil was before current rainfall

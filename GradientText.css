@@ -1,0 +1,28 @@
+.gradient-text {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    isolation: isolate;
+}
+
+.gradient-text__inner { position: relative; display: inline-block; }
+.gradient-text__content,
+.gradient-text__glow {
+    display: inline-block;
+    background-image: var(--gt-gradient, linear-gradient(90deg, #06b6d4, #95bcb1, #40ffaa));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.gradient-text__glow {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    filter: blur(.3em) saturate(1.4);
+    opacity: var(--gt-glow);
+    pointer-events: none;
+    user-select: none;
+}

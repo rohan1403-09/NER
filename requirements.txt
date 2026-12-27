@@ -5,3 +5,10 @@ httpx>=0.27
 PyJWT>=2.8
 bcrypt>=4.1
 python-dotenv>=1.0
+# Retained for compatibility with planned processing scripts; the running API
+# remains FastAPI so existing routes and authentication are unchanged.
+Flask>=3.0
+requests>=2.32
+pandas>=2.2
+numpy>=1.26
+supabase>=2.0

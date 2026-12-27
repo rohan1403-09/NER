@@ -9,6 +9,22 @@
     const otpSection = document.getElementById("otpSection");
     const otpInput = document.getElementById("otpInput");
       const otpHelp = document.getElementById("otpHelp");
+    const localHost = ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
+
+    document.querySelectorAll("[data-local-preview]").forEach(function (button) {
+        if (!localHost) {
+            button.remove();
+            return;
+        }
+        button.addEventListener("click", function () {
+            window.localPreview = true;
+            signInSection.hidden = true;
+            loginSection.hidden = true;
+            otpSection.hidden = true;
+            document.getElementById("dashboardSection").hidden = false;
+            document.dispatchEvent(new CustomEvent("trailsense:loggedin"));
+        });
+    });
 
     function formError(form, message) {
         let p = form.querySelector(".form-error");

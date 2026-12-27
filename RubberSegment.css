@@ -1,0 +1,64 @@
+.rubber-segment {
+    --rs-track: rgba(6, 24, 28, .34);
+    --rs-thumb: #06b6d4;
+    --rs-ink: #fff;
+    --rs-ink-active: #18181b;
+    --rs-radius: 18px;
+    --rs-inset: 4px;
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: var(--rs-inset);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: var(--rs-radius);
+    background: var(--rs-track);
+    box-shadow: 0 8px 24px rgba(0, 15, 20, .18), inset 0 1px rgba(255, 255, 255, .1);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    user-select: none;
+    touch-action: pan-y;
+}
+
+.rubber-segment__item {
+    position: relative;
+    z-index: 1;
+    min-width: 48px;
+    height: 36px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--rs-ink);
+    opacity: .78;
+    font: 600 14px/1 "Manrope", system-ui, sans-serif;
+    cursor: pointer;
+    transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.rubber-segment__item[aria-checked="true"] { color: var(--rs-ink-active); opacity: 1; }
+.rubber-segment__item:hover { opacity: 1; }
+.rubber-segment__item:active { transform: scale(.96); }
+.rubber-segment__thumb {
+    position: absolute;
+    z-index: 0;
+    top: var(--rs-inset);
+    bottom: var(--rs-inset);
+    left: var(--rs-thumb-left, var(--rs-inset));
+    width: var(--rs-thumb-width, 0px);
+    border-radius: 14px;
+    background: var(--rs-thumb);
+    box-shadow: 0 4px 14px rgba(6, 182, 212, .28);
+    pointer-events: none;
+    transition: left 300ms cubic-bezier(.23, 1, .32, 1), width 300ms cubic-bezier(.23, 1, .32, 1), transform 300ms cubic-bezier(.23, 1, .32, 1);
+}
+
+.sidebar-rubber-segment .rubber-segment__thumb {
+    top: var(--rs-thumb-top, var(--rs-inset));
+    left: var(--rs-inset);
+    width: calc(100% - var(--rs-inset) * 2);
+    height: var(--rs-thumb-height, 0px);
+    bottom: auto;
+}
+
+.rubber-segment.is-moving .rubber-segment__thumb { transform: scaleX(1.08); }

@@ -11,6 +11,9 @@
     <link rel="stylesheet" href="style.css?v=dashboard-glass-live-2">
     <link rel="stylesheet" href="border-glow.css">
     <link rel="stylesheet" href="true-focus.css">
+    <link rel="stylesheet" href="sidebar-layout.css">
+    <link rel="stylesheet" href="GradientText.css">
+    <link rel="stylesheet" href="RubberSegment.css">
 </head>
 <body>
 
@@ -18,8 +21,8 @@
 
         <section id="signInSection" class="signin-section">
             <h1 class="welcome-heading">Welcome to Trail Sense</h1>
-            <h1 class="aware-line"><b class="aware-text">STAY AWARE,</b></h1>
-            <h1 class="prepared-line"><b class="prepared-text">STAY PREPARED...</b></h1>
+            <h1 class="aware-line"><b class="aware-text gradient-text" data-gradient-text data-colors="#06b6d4,#95bcb1,#40ffaa" data-animation-speed="8" data-glow="0.4">STAY AWARE,</b></h1>
+            <h1 class="prepared-line"><b class="prepared-text gradient-text" data-gradient-text data-colors="#06b6d4,#95bcb1,#40ffaa" data-animation-speed="8" data-glow="0.4">STAY PREPARED...</b></h1>
 
             <p class="intro-text"><i class="intro-italic"><b class="intro-bold">An AI-Based early warning system for Landslides and Road Blockages.</b></i></p>
 
@@ -57,6 +60,7 @@
 
                 </form>
             </section>
+            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
             <section class="signin-extra"></section>
         </section>
 
@@ -72,6 +76,7 @@
                 <button class="login-submit-button" type="submit">Continue</button>
                 <p id="loginError" class="form-error" role="alert" aria-live="polite" hidden></p>
             </form>
+            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
         </section>
 
         <section id="otpSection" class="otp-section" hidden>
@@ -83,6 +88,7 @@
                 <p id="otpError" class="form-error" role="alert" aria-live="polite" hidden></p>
                 <button id="resendOtpButton" class="resend-otp-button" type="button">Resend OTP</button>
             </form>
+            <button class="local-preview-button" type="button" data-local-preview>View local preview</button>
         </section>
 
         <!-- ==================== DASHBOARD (restyled to match reference) ==================== -->
@@ -106,7 +112,10 @@
 
             <section class="dashboard-intro" id="dashboardHome">
                 <p class="dashboard-eyebrow">A SAFER TOMORROW</p>
-                <h1 class="dashboard-heading">Stay Aware<br>Stay Prepared</h1>
+            <h1 class="dashboard-heading">
+                <span class="gradient-text" data-gradient-text data-colors="#06b6d4,#95bcb1,#40ffaa" data-animation-speed="8" data-glow="0.4">Stay Aware</span><br>
+                <span class="gradient-text" data-gradient-text data-colors="#06b6d4,#95bcb1,#40ffaa" data-animation-speed="8" data-glow="0.4">Stay Prepared</span>
+            </h1>
                 <p class="dashboard-tagline">Real-time natural disaster alerts for a safer you and a safer planet.</p>
                 <p class="dashboard-script" aria-hidden="true">Safer Communities<br>Stronger Tomorrow</p>
             </section>
@@ -131,6 +140,7 @@
                     <button class="map-layer-button active" type="button" data-map-type="m" aria-pressed="true">Map</button>
                     <button class="map-layer-button" type="button" data-map-type="k" aria-pressed="false">Satellite</button>
                     <button class="map-layer-button" type="button" data-map-type="p" aria-pressed="false">Terrain</button>
+                    <button class="map-layer-button" type="button" data-history-toggle aria-pressed="false">History</button>
                 </div>
                 <button id="mapFullscreenButton" class="map-fullscreen-button" type="button" aria-label="View map fullscreen">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path d="M9.5 12h5"/></svg>
@@ -143,28 +153,14 @@
                     <li class="lg-watch">Watch</li>
                     <li class="lg-safe">Safe</li>
                     <li class="lg-blockage">Road blockage</li>
+                    <li class="lg-report">Other report</li>
+                    <li class="lg-pending">Unverified</li>
+                    <li class="lg-hospital">Hospital</li>
+                    <li class="lg-fire">Fire station</li>
+                    <li class="lg-history">Historical CSV data</li>
                 </ul>
                 <button id="currentLocationBtn" class="current-location-button map-location-button" type="button" aria-label="Show my current location">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
-                </button>
-            </section>
-
-            <section class="dashboard-actions" aria-label="Quick actions">
-                <button type="button" data-dashboard-action="report">
-                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.5V8h4M9 12.5h6M9 16h6"/></svg></span>
-                    Report
-                </button>
-                <button type="button" data-dashboard-action="update">
-                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7.5 18.5h-1a4 4 0 0 1-.7-7.94 6 6 0 0 1 11.6 1.1A3.5 3.5 0 0 1 17 18.5h-.5"/><path d="M12 20.5v-8M9 15l3-3 3 3"/></svg></span>
-                    Update
-                </button>
-                <button type="button" data-dashboard-action="suggestions">
-                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-7L7.5 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5Z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
-                    Suggestions
-                </button>
-                <button id="uploadPhotoButton" type="button">
-                    <span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.4"/><path d="m5 17 4.5-4.5 3 3 2.5-2.5 4 4"/></svg></span>
-                    Upload Photo/Video
                 </button>
             </section>
 
@@ -193,11 +189,15 @@
                     <option value="road_blockage">Road blockage</option>
                     <option value="other">Other</option>
                 </select>
+                <label for="reportLocation">Where did you see the problem?</label>
+                <input class="report-location-input" id="reportLocation" name="location" type="text"
+                       autocomplete="street-address" maxlength="300"
+                       placeholder="Search a road, area, landmark or city" required>
                 <label for="reportDescription">Description</label>
                 <textarea id="reportDescription" name="description" maxlength="1000" placeholder="Describe what you observed"></textarea>
                 <label class="report-check">
                     <input type="checkbox" name="attachLocation">
-                    Attach my current location
+                    Use my current GPS location instead
                 </label>
                 <input type="file" name="media" accept="image/*,video/*" multiple>
                 <button class="search-button" type="submit">Submit report</button>
@@ -218,7 +218,13 @@
                 </ul>
             </section>
 
-            <nav class="dashboard-nav" aria-label="Dashboard navigation">
+            <section class="dashboard-actions" aria-label="Quick actions">
+                <button type="button" data-dashboard-action="report"><span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.5V8h4M9 12.5h6M9 16h6"/></svg></span>Report</button>
+                <button type="button" data-dashboard-action="update"><span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M7.5 18.5h-1a4 4 0 0 1-.7-7.94 6 6 0 0 1 11.6 1.1A3.5 3.5 0 0 1 17 18.5h-.5"/><path d="M12 20.5v-8M9 15l3-3 3 3"/></svg></span>Update</button>
+                <button type="button" data-dashboard-action="suggestions"><span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-7L7.5 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5Z"/><path d="M8 9h8M8 12.5h5"/></svg></span>Suggestions</button>
+                <button id="uploadPhotoButton" type="button"><span class="action-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.4"/><path d="m5 17 4.5-4.5 3 3 2.5-2.5 4 4"/></svg></span>Upload Photo/Video</button>
+            </section>
+            <nav class="dashboard-nav rubber-segment sidebar-rubber-segment" data-rubber-segment data-items="Home|Alerts|Safety Tips|Profile" data-values="Home|Alerts|Safety Tips|Profile" data-default-value="Home" aria-label="Dashboard navigation">
                 <button type="button" class="active" data-dashboard-nav="Home">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 3 11.5h2.5V20h4.5v-5.5h4V20h4.5v-8.5H21L12 3.5Z"/></svg>
                     <span>Home</span>
@@ -241,14 +247,16 @@
     </main>
 
     <script src="api.js?v=email-auth-2" defer></script>
+    <script src="GradientText.js?v=1" defer></script>
+    <script src="RubberSegment.js?v=1" defer></script>
     <script src="app.js?v=email-auth-2" defer></script>
     <script src="https://unpkg.com/react@18/umd/react.production.min.js" defer crossorigin></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" defer crossorigin></script>
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="otp-react.js?v=1" defer></script>
     <script src="otp.js?v=email-auth-2" defer></script>
-    <script src="dashboard.js?v=dashboard-glass-live-4" defer></script>
-    <script src="reports.js" defer></script>
+    <script src="dashboard.js?v=dashboard-glass-live-5" defer></script>
+    <script src="reports.js?v=report-location-map-1" defer></script>
     <script src="border-glow.js" defer></script>
     <script src="true-focus.js" defer></script>
 </body>
