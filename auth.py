@@ -47,7 +47,7 @@ def _auth_failure(exc: AuthError, action: str):
     log.warning("Supabase Auth %s failed: %s", action, exc)
     if isinstance(exc, AuthRetryableError):
         raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
-    return err(400, "Authentication request failed. Check your details and try again.")
+    return err(400, str(exc) or "Authentication request failed. Check your details and try again.")
 
 
 def _user_token(response):
@@ -60,6 +60,24 @@ def _user_token(response):
         if session
         else None
     )
+
+
+def _sync_profile(user, fallback_email: str = "", name: str = "", location: str = ""):
+    meta = getattr(user, "user_metadata", None) or {}
+    payload = {
+        "email": (getattr(user, "email", None) or fallback_email).strip().lower(),
+        "full_name": name or meta.get("name") or "",
+        "location": location or meta.get("location") or "",
+        "email_verified": True,
+    }
+    try:
+        existing = db.one("user_profiles", filters={"id": user.id})
+        if existing:
+            db.update("user_profiles", {"email_verified": True}, filters={"id": user.id})
+        else:
+            db.insert("user_profiles", {"id": user.id, **payload})
+    except Exception as exc:
+        log.warning("Failed to sync user_profiles for %s: %s", user.id, exc)
 
 
 @router.post("/register", dependencies=[strict])
@@ -91,11 +109,7 @@ def register(b: Register):
 
     session = _user_token(response)
     if session:
-        db.update(
-            "user_profiles",
-            {"email_verified": True},
-            filters={"id": response.user.id},
-        )
+        _sync_profile(response.user, fallback_email=email, name=name, location=location)
         return {"otpSent": False, **session}
     return {"otpSent": True}
 
@@ -115,18 +129,14 @@ def login(b: Login):
         log.warning("Supabase Auth sign-in failed: %s", exc)
         if isinstance(exc, AuthRetryableError):
             raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
-        raise err(401, "Invalid email or password")
+        raise err(401, str(exc) or "Invalid email or password")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
     session = _user_token(response)
     if not response.user or not session:
         raise err(401, "Invalid email or password")
-    db.update(
-        "user_profiles",
-        {"email_verified": True},
-        filters={"id": response.user.id},
-    )
+    _sync_profile(response.user, fallback_email=email)
     return session
 
 
@@ -158,18 +168,14 @@ def verify(b: Verify):
         log.warning("Supabase Auth verification failed: %s", exc)
         if isinstance(exc, AuthRetryableError):
             raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
-        raise err(401, "Invalid or expired verification code")
+        raise err(401, str(exc) or "Invalid or expired verification code")
     except SupabaseUnavailable as exc:
         log.error("Supabase Auth is not configured: %s", exc)
         raise err(503, "Authentication service is unavailable") from exc
     session = _user_token(response)
     if not response.user or not session:
         raise err(401, "Invalid or expired verification code")
-    db.update(
-        "user_profiles",
-        {"email_verified": True},
-        filters={"id": response.user.id},
-    )
+    _sync_profile(response.user, fallback_email=email)
     return session
 
 
