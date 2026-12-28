@@ -1,4 +1,13 @@
+import base64
+import hashlib
+import hmac
+import json
 import logging
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from cryptography.fernet import Fernet, InvalidToken
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
@@ -13,13 +22,15 @@ except ImportError:
         AuthRetryableError = Exception  # type: ignore
 
 try:
-    from .core import current_user, err, is_email, rate_limit
+    from .core import JWT_SECRET, current_user, err, is_email, rate_limit
     from .database import repositories as db
     from .database.supabase_client import SupabaseUnavailable, auth_client
+    from . import services
 except ImportError:
-    from core import current_user, err, is_email, rate_limit
+    from core import JWT_SECRET, current_user, err, is_email, rate_limit
     from database import repositories as db
     from database.supabase_client import SupabaseUnavailable, auth_client
+    import services
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 strict = rate_limit(10, 600)
@@ -47,6 +58,15 @@ class Verify(BaseModel):
     otp: str = ""
 
 
+class LoginOtpVerify(BaseModel):
+    challenge_id: str = ""
+    otp: str = ""
+
+
+class LoginOtpResend(BaseModel):
+    challenge_id: str = ""
+
+
 class Logout(BaseModel):
     refresh_token: str = ""
 
@@ -68,6 +88,64 @@ def _user_token(response):
         if session
         else None
     )
+
+
+def _login_otp_hash(challenge_id: str, email: str, code: str) -> str:
+    value = f"login:{challenge_id}:{email}:{code}".encode()
+    return hmac.new(JWT_SECRET.encode(), value, hashlib.sha256).hexdigest()
+
+
+def _session_fernet() -> Fernet:
+    key_material = b"trailsense-login-session:" + JWT_SECRET.encode()
+    key = base64.urlsafe_b64encode(hashlib.sha256(key_material).digest())
+    return Fernet(key)
+
+
+def _send_login_otp(email: str, code: str) -> None:
+    if services._email_provider() == "console":
+        raise RuntimeError("A real email provider must be configured for login verification")
+    services.send_email(
+        email,
+        "Your Trail Sense login verification code",
+        f"Your login verification code is {code}. It expires in 5 minutes. Do not share it.",
+    )
+
+
+def _create_login_challenge(user, email: str, session) -> str:
+    email = (getattr(user, "email", None) or email).strip().lower()
+    challenge_id = str(uuid.uuid4())
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    now = datetime.now(timezone.utc)
+    encrypted_session = _session_fernet().encrypt(
+        json.dumps(
+            {
+                "token": session.access_token,
+                "refreshToken": session.refresh_token or "",
+            },
+            separators=(",", ":"),
+        ).encode()
+    ).decode("ascii")
+    db.upsert(
+        "login_otp_challenges",
+        {
+            "user_id": user.id,
+            "challenge_id": challenge_id,
+            "email": email,
+            "code_hash": _login_otp_hash(challenge_id, email, code),
+            "session_ciphertext": encrypted_session,
+            "attempts": 0,
+            "expires_at": (now + timedelta(milliseconds=services.OTP_TTL_MS)).isoformat(),
+            "last_sent": now.isoformat(),
+        },
+        on_conflict="user_id",
+    )
+    try:
+        _send_login_otp(email, code)
+    except RuntimeError as exc:
+        db.delete("login_otp_challenges", filters={"user_id": user.id})
+        log.error("Login verification email could not be sent: %s", exc)
+        raise err(503, "Could not send a login verification code. Try again shortly.") from exc
+    return challenge_id
 
 
 def _sync_profile(user, fallback_email: str = "", name: str = "", location: str = ""):
@@ -141,11 +219,97 @@ def login(b: Login):
         if isinstance(exc, AuthRetryableError) and AuthRetryableError is not Exception:
             raise err(503, "Authentication service is unavailable. Try again shortly.") from exc
         raise err(401, str(exc) or "Invalid email or password")
-    session = _user_token(response)
+    session = getattr(response, "session", None)
     if not response.user or not session:
         raise err(401, "Invalid email or password")
     _sync_profile(response.user, fallback_email=email)
+    return {
+        "otpSent": True,
+        "challengeId": _create_login_challenge(response.user, email, session),
+    }
+
+
+@router.post("/login/otp/verify", dependencies=[rate_limit(10, 600)])
+def verify_login_otp(b: LoginOtpVerify):
+    if not b.challenge_id or not (b.otp.isdigit() and len(b.otp) == 6):
+        raise err(400, "Enter the 6-digit login verification code")
+    challenge = db.one("login_otp_challenges", filters={"challenge_id": b.challenge_id})
+    if not challenge:
+        raise err(401, "Login verification expired. Sign in again.")
+
+    user_id = challenge["user_id"]
+    now = datetime.now(timezone.utc)
+    expires_at = datetime.fromisoformat(challenge["expires_at"].replace("Z", "+00:00"))
+    if now >= expires_at:
+        db.delete("login_otp_challenges", filters={"user_id": user_id})
+        raise err(401, "Login verification expired. Sign in again.")
+    if challenge["attempts"] >= services.OTP_MAX_ATTEMPTS:
+        db.delete("login_otp_challenges", filters={"user_id": user_id})
+        raise err(429, "Too many incorrect codes. Sign in again to request a new code.")
+
+    db.update(
+        "login_otp_challenges",
+        {"attempts": challenge["attempts"] + 1},
+        filters={"user_id": user_id},
+    )
+    expected_hash = _login_otp_hash(
+        challenge["challenge_id"], challenge["email"], b.otp
+    )
+    if not hmac.compare_digest(expected_hash, challenge["code_hash"]):
+        raise err(401, "Invalid login verification code")
+
+    try:
+        session = json.loads(
+            _session_fernet().decrypt(challenge["session_ciphertext"].encode()).decode()
+        )
+        if not session.get("token"):
+            raise ValueError("Login session payload is incomplete")
+    except (InvalidToken, UnicodeDecodeError, ValueError, AttributeError) as exc:
+        db.delete("login_otp_challenges", filters={"user_id": user_id})
+        log.error("Pending login session could not be decrypted")
+        raise err(401, "Login verification expired. Sign in again.") from exc
+
+    db.delete("login_otp_challenges", filters={"user_id": user_id})
     return session
+
+
+@router.post("/login/otp/resend", dependencies=[rate_limit(5, 600)])
+def resend_login_otp(b: LoginOtpResend):
+    if not b.challenge_id:
+        raise err(400, "Sign in again to request a new login verification code")
+    challenge = db.one("login_otp_challenges", filters={"challenge_id": b.challenge_id})
+    if not challenge:
+        raise err(401, "Login verification expired. Sign in again.")
+
+    now = datetime.now(timezone.utc)
+    expires_at = datetime.fromisoformat(challenge["expires_at"].replace("Z", "+00:00"))
+    if now >= expires_at:
+        db.delete("login_otp_challenges", filters={"user_id": challenge["user_id"]})
+        raise err(401, "Login verification expired. Sign in again.")
+    last_sent = datetime.fromisoformat(challenge["last_sent"].replace("Z", "+00:00"))
+    elapsed_ms = (now - last_sent).total_seconds() * 1000
+    if elapsed_ms < services.OTP_COOLDOWN_MS:
+        retry_after = int((services.OTP_COOLDOWN_MS - elapsed_ms + 999) // 1000)
+        raise err(429, f"Wait {retry_after} seconds before requesting another code")
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.update(
+        "login_otp_challenges",
+        {
+            "code_hash": _login_otp_hash(challenge["challenge_id"], challenge["email"], code),
+            "attempts": 0,
+            "expires_at": (now + timedelta(milliseconds=services.OTP_TTL_MS)).isoformat(),
+            "last_sent": now.isoformat(),
+        },
+        filters={"user_id": challenge["user_id"]},
+    )
+    try:
+        _send_login_otp(challenge["email"], code)
+    except RuntimeError as exc:
+        db.delete("login_otp_challenges", filters={"user_id": challenge["user_id"]})
+        log.error("Login verification email could not be resent: %s", exc)
+        raise err(503, "Could not send a login verification code. Try again shortly.") from exc
+    return {"otpSent": True}
 
 
 @router.post("/otp/resend", dependencies=[strict])

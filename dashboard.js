@@ -639,20 +639,14 @@
             const dashboardUser = document.getElementById("dashboardUser");
             if (dashboardUser) dashboardUser.textContent = user.name || user.email || "";
             const adminNotice = document.getElementById("adminAccessNotice");
-            Array.prototype.forEach.call(dashboardSection.children, function (child) {
-                if (child !== adminNotice && !child.classList.contains("dashboard-header")) {
-                    child.hidden = user.role !== "admin";
-                }
-            });
             if (adminNotice) {
                 adminNotice.hidden = user.role === "admin";
                 adminNotice.textContent = user.role === "admin"
                     ? ""
-                    : "Landslide information is restricted to administrators. Contact an administrator to request access.";
+                    : "Read-only map access. Alert publishing and report review are restricted to administrators.";
             }
-            if (user.role !== "admin") return;
             await loadHistoricalReports();
-            openStream();
+            if (user.role === "admin") openStream();
             if (user.location) locationInput.value = user.location;
 
             if (user.lat != null && user.lon != null) {

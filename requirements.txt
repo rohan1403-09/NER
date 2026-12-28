@@ -4,6 +4,7 @@ python-multipart>=0.0.9
 httpx>=0.27
 PyJWT>=2.8
 bcrypt>=4.1
+cryptography>=41.0
 python-dotenv>=1.0
 # Retained for compatibility with planned processing scripts; the running API
 # remains FastAPI so existing routes and authentication are unchanged.

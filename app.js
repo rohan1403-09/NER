@@ -15,6 +15,10 @@
         try {
             sessionStorage.setItem("token", session.token);
             sessionStorage.setItem("refreshToken", session.refreshToken);
+            sessionStorage.removeItem("pendingEmail");
+            sessionStorage.removeItem("pendingName");
+            sessionStorage.removeItem("pendingFlow");
+            sessionStorage.removeItem("pendingChallengeId");
         } catch (e) {
             throw new Error("Browser storage is unavailable. Enable session storage to sign in.");
         }
@@ -37,11 +41,18 @@
         p.hidden = !message;
     }
 
-    function goToOtp(fromSection, email, name) {
-        window.pendingOtp = { email: email, name: name || "" };
+    function goToOtp(fromSection, email, name, flow, challengeId) {
+        window.pendingOtp = {
+            email: email,
+            name: name || "",
+            flow: flow || "signup",
+            challengeId: challengeId || ""
+        };
         try {
             sessionStorage.setItem("pendingEmail", email);
             sessionStorage.setItem("pendingName", name || "");
+            sessionStorage.setItem("pendingFlow", flow || "signup");
+            sessionStorage.setItem("pendingChallengeId", challengeId || "");
         } catch (e) { /* storage blocked; the flow still works for this page load */ }
         fromSection.hidden = true;
         otpSection.hidden = false;
@@ -50,14 +61,15 @@
         if (otpInput) otpInput.focus();
     }
 
-    async function submit(form, section, path, payload, name) {
+    async function submit(form, section, path, payload, name, flow) {
         const button = form.querySelector("button[type=submit]");
         formError(form, "");
         button.disabled = true;
         try {
             const data = await api(path, { method: "POST", json: payload });
             if (data.token) showDashboard(data);
-            else goToOtp(section, payload.email, name);
+            else if (data.otpSent) goToOtp(section, payload.email, name, flow, data.challengeId);
+            else throw new Error("Could not start email verification. Try again.");
         } catch (e) {
             formError(form, e.message);
         } finally {
@@ -85,7 +97,7 @@
             email: String(d.get("email") || "").trim(),
             password: String(d.get("password") || ""),
             location: String(d.get("location") || "").trim()
-        }, name);
+        }, name, "signup");
     });
 
     loginForm.addEventListener("submit", function (event) {
@@ -94,7 +106,7 @@
         submit(loginForm, loginSection, "/api/auth/login", {
             email: String(d.get("email") || "").trim(),
             password: String(d.get("password") || "")
-        }, "");
+        }, "", "login");
     });
 
     signOutButton.addEventListener("click", async function () {
@@ -112,6 +124,8 @@
                 sessionStorage.removeItem("refreshToken");
                 sessionStorage.removeItem("pendingEmail");
                 sessionStorage.removeItem("pendingName");
+                sessionStorage.removeItem("pendingFlow");
+                sessionStorage.removeItem("pendingChallengeId");
             } catch (e) {
                 console.warn("Could not clear browser session data.", e);
             }

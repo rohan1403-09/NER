@@ -1,9 +1,10 @@
 # Trail Sense
 
 Trail Sense is a real-time landslide and road-hazard awareness app. It uses
-Supabase as its only persistent database, SMTP for email OTP sign-in, and
-interactive GIS layers for alerts, reports, risk zones, hospitals, and fire
-stations.
+Supabase as its only persistent database, an email OTP after password sign-in,
+and interactive GIS layers for alerts, reports, risk zones, hospitals, and fire
+stations. Signed-in non-admin users can view active alerts and verified reports
+on the map; alert publishing and report review remain admin-only.
 
 ## First-time setup
 

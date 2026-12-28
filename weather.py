@@ -3,17 +3,17 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 
 try:
-    from .core import require_admin
+    from .core import current_user
     from . import services
 except ImportError:
-    from core import require_admin
+    from core import current_user
     import services
 
 router = APIRouter(prefix="/api/weather", tags=["weather"])
 LAT = Query(..., ge=-90, le=90); LON = Query(..., ge=-180, le=180)
 
 # Values for the dashboard cards (RAINFALL / SOIL MOISTURE) plus the risk level
-@router.get("/dashboard", dependencies=[Depends(require_admin)])
+@router.get("/dashboard", dependencies=[Depends(current_user)])
 def dashboard(lat: float = LAT, lon: float = LON):
     r = services.assess(lat, lon)
     return {"rainfallMmPerHr": r["inputs"]["rainfall_mm_per_hr"], "soilMoisturePct": r["inputs"]["soil_moisture_pct"],

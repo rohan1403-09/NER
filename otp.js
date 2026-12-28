@@ -12,25 +12,50 @@
     function pendingAuth() {
         const fallback = window.pendingOtp || {};
         try {
-            return { email: sessionStorage.getItem("pendingEmail") || fallback.email || "", name: sessionStorage.getItem("pendingName") || fallback.name || "" };
-        } catch (e) { return { email: fallback.email || "", name: fallback.name || "" }; }
+            return {
+                email: sessionStorage.getItem("pendingEmail") || fallback.email || "",
+                name: sessionStorage.getItem("pendingName") || fallback.name || "",
+                flow: sessionStorage.getItem("pendingFlow") || fallback.flow || "signup",
+                challengeId: sessionStorage.getItem("pendingChallengeId") || fallback.challengeId || ""
+            };
+        } catch (e) {
+            return {
+                email: fallback.email || "",
+                name: fallback.name || "",
+                flow: fallback.flow || "signup",
+                challengeId: fallback.challengeId || ""
+            };
+        }
     }
 
     async function verify(code) {
         if (submitting) return;
         if (!/^\d{6}$/.test(code)) { showError("Enter all 6 digits."); return; }
         const auth = pendingAuth();
-        if (!auth.email) { showError("Start again and request a new code."); return; }
+        if (auth.flow === "login" ? !auth.challengeId : !auth.email) {
+            showError("Start again and request a new code.");
+            return;
+        }
         submitting = true;
         const button = form.querySelector("button[type=submit]");
         button.disabled = true;
         clearError();
         try {
-            const data = await api("/api/auth/otp/verify", { method: "POST", json: { email: auth.email, otp: code, name: auth.name } });
+            const data = auth.flow === "login"
+                ? await api("/api/auth/login/otp/verify", {
+                    method: "POST",
+                    json: { challenge_id: auth.challengeId, otp: code }
+                })
+                : await api("/api/auth/otp/verify", {
+                    method: "POST",
+                    json: { email: auth.email, otp: code, name: auth.name }
+                });
             sessionStorage.setItem("token", data.token);
             sessionStorage.setItem("refreshToken", data.refreshToken);
             sessionStorage.removeItem("pendingEmail");
             sessionStorage.removeItem("pendingName");
+            sessionStorage.removeItem("pendingFlow");
+            sessionStorage.removeItem("pendingChallengeId");
             window.pendingOtp = null;
             window.dispatchEvent(new Event("trailsense:otp-success"));
             setTimeout(function () { otpSection.hidden = true; dashboard.hidden = false; document.dispatchEvent(new CustomEvent("trailsense:loggedin")); }, 350);
@@ -47,11 +72,24 @@
     window.addEventListener("trailsense:otpcomplete", function (event) { verify(event.detail.code); });
     resend.addEventListener("click", async function () {
         const auth = pendingAuth();
-        if (!auth.email) { showError("Start again to request a new code."); return; }
+        if (auth.flow === "login" ? !auth.challengeId : !auth.email) {
+            showError("Start again to request a new code.");
+            return;
+        }
         resend.disabled = true;
         clearError();
         try {
-            await api("/api/auth/otp/resend", { method: "POST", json: { email: auth.email } });
+            if (auth.flow === "login") {
+                await api("/api/auth/login/otp/resend", {
+                    method: "POST",
+                    json: { challenge_id: auth.challengeId }
+                });
+            } else {
+                await api("/api/auth/otp/resend", {
+                    method: "POST",
+                    json: { email: auth.email }
+                });
+            }
             help.textContent = "A new code was sent to " + auth.email + ".";
             window.dispatchEvent(new Event("trailsense:otp-error"));
         } catch (e) { showError(e.message); }

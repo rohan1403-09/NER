@@ -23,9 +23,10 @@ class AlertIn(BaseModel):
 class SmsIn(BaseModel):
     phone: str = ""; text: str = ""
 
-@router.get("", dependencies=[Depends(require_admin)])
-def list_alerts(lat: Optional[float] = None, lon: Optional[float] = None):
-    rows = db.rows("alerts", order="created_at", limit=100)
+@router.get("")
+def list_alerts(lat: Optional[float] = None, lon: Optional[float] = None, user=Depends(current_user)):
+    filters = None if user["role"] == "admin" else {"status": "active"}
+    rows = db.rows("alerts", filters=filters, order="created_at", limit=100)
     for row in rows:
         row.update({"level": row.pop("severity"), "title": row.pop("alert_type"), "body": row.pop("message"),
                     "lat": row.pop("latitude"), "lon": row.pop("longitude")})

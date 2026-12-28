@@ -3,12 +3,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 
 try:
-    from .core import err, haversine_km, rate_limit, require_admin, valid_coords
+    from .core import current_user, err, haversine_km, rate_limit, require_admin, valid_coords
     from .database import repositories as db
     from .database.landslide_data import build_history_geojson
     from . import services
 except ImportError:
-    from core import err, haversine_km, rate_limit, require_admin, valid_coords
+    from core import current_user, err, haversine_km, rate_limit, require_admin, valid_coords
     from database import repositories as db
     from database.landslide_data import build_history_geojson
     import services
@@ -36,26 +36,35 @@ def _nearby(rows, lat, lon, radius_km):
         raise err(400, "Provide both lat and lon to filter nearby map features")
     return [row for row in rows if haversine_km(lat, lon, row["lat"], row["lon"]) <= radius_km]
 
-@router.get("/geojson/reports", dependencies=[Depends(require_admin)])
+@router.get("/geojson/reports")
 def geo_reports(
     lat: Optional[float] = Query(None, ge=-90, le=90),
     lon: Optional[float] = Query(None, ge=-180, le=180),
     radius_km: float = Query(25, gt=0, le=500),
+    user=Depends(current_user),
 ):
-    rows = db.rows("reports", order="created_at", limit=500)
-    rows = [{**r, "lat": r["latitude"], "lon": r["longitude"]} for r in rows if r["status"] in ("pending", "verified")]
+    admin = user["role"] == "admin"
+    filters = None if admin else {"status": "verified"}
+    rows = db.rows("reports", filters=filters, order="created_at", limit=500)
+    rows = [
+        {**r, "lat": r["latitude"], "lon": r["longitude"]}
+        for r in rows
+        if r["status"] in (("pending", "verified") if admin else ("verified",))
+    ]
     rows = _nearby(rows, lat, lon, radius_km)
     return {"type": "FeatureCollection", "features": [
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [r["lon"], r["lat"]]},
          "properties": {k: r[k] for k in ("id", "category", "description", "location", "status", "created_at")}} for r in rows]}
 
-@router.get("/geojson/alerts", dependencies=[Depends(require_admin)])
+@router.get("/geojson/alerts")
 def geo_alerts(
     lat: Optional[float] = Query(None, ge=-90, le=90),
     lon: Optional[float] = Query(None, ge=-180, le=180),
     radius_km: float = Query(25, gt=0, le=500),
+    user=Depends(current_user),
 ):
-    rows = db.rows("alerts", order="created_at", limit=500)
+    filters = None if user["role"] == "admin" else {"status": "active"}
+    rows = db.rows("alerts", filters=filters, order="created_at", limit=500)
     rows = [{**r, "lat": r["latitude"], "lon": r["longitude"], "level": r["severity"], "title": r["alert_type"]}
             for r in rows if r.get("latitude") is not None]
     if lat is None and lon is None:
@@ -71,7 +80,7 @@ def geo_alerts(
         {"type": "Feature", "geometry": {"type": "Point", "coordinates": [a["lon"], a["lat"]]},
          "properties": {k: a[k] for k in ("id", "level", "title", "radius_km")}} for a in nearby]}
 
-@router.get("/geojson/history", dependencies=[Depends(require_admin)])
+@router.get("/geojson/history", dependencies=[Depends(current_user)])
 def geo_historical_landslide_data():
     rows = db.rows(
         "landslide_reference_records",

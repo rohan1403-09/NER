@@ -62,6 +62,12 @@ create table if not exists user_profiles (
   district text, state text, location text, latitude double precision, longitude double precision,
   phone text, email_verified boolean not null default false, created_at timestamptz not null default now()
 );
+create table if not exists login_otp_challenges (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  challenge_id uuid not null unique, email text not null, code_hash text not null,
+  session_ciphertext text not null, attempts integer not null default 0,
+  expires_at timestamptz not null, last_sent timestamptz not null
+);
 create table if not exists messages (
   id uuid primary key default gen_random_uuid(), user_id uuid references user_profiles(id) on delete cascade,
   alert_id uuid references alerts(id) on delete set null, title text not null, body text, channel text, status text,
@@ -125,6 +131,7 @@ alter table reports enable row level security;
 alter table media enable row level security;
 alter table messages enable row level security;
 alter table user_profiles enable row level security;
+alter table login_otp_challenges enable row level security;
 
 drop policy if exists "admin read environmental observations" on environmental_observations;
 create policy "admin read environmental observations" on environmental_observations for select using (public.is_admin());
@@ -164,5 +171,6 @@ grant select, insert, update, delete on table
   public.messages,
   public.reports,
   public.satellite_observations,
-  public.user_profiles
+  public.user_profiles,
+  public.login_otp_challenges
 to service_role;
