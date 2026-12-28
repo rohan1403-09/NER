@@ -35,16 +35,16 @@ on the map; alert publishing and report review remain admin-only.
    Keep `.env` local and out of GitHub. Use GitHub Actions secrets for CI
    credentials.
 
-3. Install dependencies, then import the supplied CSV reference data:
+3. Install dependencies. Import CSV reference data into Supabase only if another
+   integration needs those rows:
 
    ```powershell
    pip install -r requirements.txt
    python -m database.import_landslide_data
    ```
 
-   The importer is safe to rerun. The map's History control groups records by
-   state and uses an approximate state-reference point because the CSVs do not
-   provide coordinates for individual incidents.
+   The importer is safe to rerun. The map's History control reads the supplied
+   CSV files directly and does not depend on this import.
 
 4. Start the app:
 
@@ -65,9 +65,15 @@ on the map; alert publishing and report review remain admin-only.
 The map shows a weather-modelled 10 km risk area, nearby active alerts,
 community reports, and nearby hospitals/fire stations. Reports are marked as
 unverified until an administrator verifies them. Community road reports are
-not an official road-closure feed. The History control displays state-level
-records imported from the supplied CSVs; its markers are approximate references,
-not incident coordinates or current alerts.
+not an official road-closure feed. The History control groups event and regional
+rows from CSVs 1, 5, 6, and 7 into approximate state-reference markers; these
+are not exact incident coordinates, road paths, or current closures. Other CSVs
+contain predictor definitions, soil thresholds, temperature guidance, and warning
+signs rather than located incidents, so they are not plotted as event markers.
+Cross-state corridor rows without a single mapped state are left unplotted
+rather than assigned to an arbitrary marker.
+The live heuristic risk score is displayed on a 0–50 scale, with the original
+severity tiers retained (blue low, yellow moderate, red high/critical).
 
 Registration stores the account in Supabase and saves only a bcrypt password
 hash. Subsequent logins use the account email and a one-time verification code.

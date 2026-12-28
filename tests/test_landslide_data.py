@@ -27,6 +27,13 @@ class LandslideReferenceDataTests(unittest.TestCase):
         self.assertTrue(
             any(record["source_file"] == "landslide_data_5.csv" for record in records)
         )
+        corridor = next(
+            record
+            for record in records
+            if record["source_file"] == "landslide_data_5.csv"
+            and "West Bengal" in record["data"].get("State", "")
+        )
+        self.assertIsNone(corridor["latitude"])
         self.assertTrue(
             any(
                 record["source_file"] == "landslide_data_2.csv"
@@ -52,9 +59,25 @@ class LandslideReferenceDataTests(unittest.TestCase):
         )
         self.assertGreater(feature["properties"]["record_count"], 1)
         self.assertIn(
-            "not an event location", feature["properties"]["location_precision"]
+            "not the event location", feature["properties"]["location_precision"]
         )
         self.assertEqual(len(feature["geometry"]["coordinates"]), 2)
+        self.assertEqual(feature["geometry"]["type"], "Point")
+
+    def test_historical_road_impacts_are_counted_from_csv_rows(self):
+        geojson = build_history_geojson(build_reference_records())
+        sikkim = next(
+            item for item in geojson["features"] if item["properties"]["state"] == "Sikkim"
+        )
+
+        self.assertGreater(sikkim["properties"]["road_disruption_count"], 0)
+        self.assertTrue(
+            any(
+                record["source_file"] == "landslide_data_5.csv"
+                and record["row_number"]
+                for record in sikkim["properties"]["records"]
+            )
+        )
 
 
 if __name__ == "__main__":

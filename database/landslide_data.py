@@ -38,6 +38,12 @@ HEADER_SIGNATURES = {
     "landslide_data_8.csv": {"no.", "cracks", "description", "image link"},
 }
 
+ROAD_IMPACT_FIELDS = {
+    "road blocked / affected",
+    "roads / transport impact",
+    "common rainfall-related impacts",
+}
+
 
 def _read_records(path: Path) -> list[tuple[int, dict[str, str]]]:
     signature = HEADER_SIGNATURES.get(path.name)
@@ -79,9 +85,25 @@ def _read_records(path: Path) -> list[tuple[int, dict[str, str]]]:
 
 def _state(record: dict[str, str]) -> str | None:
     source_state = record.get("State", "").strip()
-    if source_state in STATE_REFERENCE_POINTS:
-        return source_state
-    return None
+    return source_state if source_state in STATE_REFERENCE_POINTS else None
+
+
+def _has_historical_road_impact(data: dict[str, str]) -> bool:
+    for field, value in data.items():
+        if field.strip().casefold() not in ROAD_IMPACT_FIELDS:
+            continue
+        text = value.strip().casefold()
+        if not text or any(
+            phrase in text
+            for phrase in ("not specified", "not reported", "not available", "unknown", "no road", "no impact")
+        ):
+            continue
+        if any(
+            term in text
+            for term in ("road", "transport", "block", "closure", "disrupt", "connectivity")
+        ):
+            return True
+    return False
 
 
 def build_reference_records(data_dir: Path = DATA_DIR) -> list[dict]:
@@ -154,20 +176,30 @@ def build_history_geojson(records: list[dict]) -> dict:
         ):
             continue
         grouped[state].append(
-            {"source_file": record["source_file"], "data": record.get("data") or {}}
+            {
+                "source_file": record["source_file"],
+                "row_number": record.get("row_number"),
+                "data": record.get("data") or {},
+            }
         )
 
     features = []
     for state, state_records in sorted(grouped.items()):
         latitude, longitude = STATE_REFERENCE_POINTS[state]
+        road_disruption_count = sum(
+            _has_historical_road_impact(record["data"]) for record in state_records
+        )
         features.append(
             {
                 "type": "Feature",
                 "geometry": {"type": "Point", "coordinates": [longitude, latitude]},
                 "properties": {
                     "state": state,
-                    "location_precision": "Approximate state reference; not an event location",
+                    "location_precision": (
+                        "Approximate state reference; not the event location or blocked road"
+                    ),
                     "record_count": len(state_records),
+                    "road_disruption_count": road_disruption_count,
                     "records": state_records,
                 },
             }

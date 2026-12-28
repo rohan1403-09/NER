@@ -324,7 +324,7 @@ def _tier(v, tiers):
     return 0
 
 def assess(lat, lon):
-    """Rule-based landslide score 0-100. A heuristic, not a calibrated model; swap in your ML model later."""
+    """Return a heuristic score on a 0-50 scale, preserving the existing risk tiers."""
     w = conditions(lat, lon)
     try:
         terrain = slope_at(lat, lon)
@@ -339,8 +339,9 @@ def assess(lat, lon):
         "slope": _tier(terrain["slope_deg"], [(30, 20), (20, 12), (10, 5)]) if terrain else 0,
         "reports": min(15, nearby * 5),
     }
-    score = min(100, sum(factors.values()))
-    level = "critical" if score >= 75 else "high" if score >= 50 else "moderate" if score >= 25 else "low"
+    raw_score = min(100, sum(factors.values()))
+    score = (raw_score + 1) // 2
+    level = "critical" if raw_score >= 75 else "high" if raw_score >= 50 else "moderate" if raw_score >= 25 else "low"
     return {"level": level, "score": score, "factors": factors, "inputs": {**w, **(terrain or {}), "verified_reports_nearby": nearby}}
 
 # =============================== alerts ===============================

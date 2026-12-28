@@ -175,10 +175,10 @@
 
     function levelStyle(level) {
         const colors = {
-            critical: "#ff6d78",
-            high: "#ff9382",
-            moderate: "#ffd166",
-            low: "#73d5ff"
+            critical: "#dc2626",
+            high: "#ef4444",
+            moderate: "#facc15",
+            low: "#38bdf8"
         };
         const color = colors[String(level).toLowerCase()] || "#73d5ff";
         return { color: color, fillColor: color, fillOpacity: .2, weight: 2 };
@@ -190,7 +190,7 @@
         const style = levelStyle(level);
         const popup = document.createElement("span");
         popup.textContent = "Estimated landslide risk: " + String(level).toUpperCase() +
-            (score == null ? "" : " · " + score + "/100") +
+            (score == null ? "" : " · " + score + "/50") +
             ". Approximate 10 km model zone, not an official hazard boundary.";
         L.circle([lat, lon], {
             radius: RISK_ZONE_RADIUS_METERS,
@@ -221,25 +221,28 @@
         const properties = feature.properties || {};
         const state = String(properties.state || "Affected region");
         const records = Array.isArray(properties.records) ? properties.records : [];
+        const roadDisruptionCount = Number(properties.road_disruption_count || 0);
         const marker = L.circleMarker([lat, lon], {
-            radius: Math.min(16, 8 + Math.sqrt(records.length)),
+            radius: Math.min(16, 7 + Math.sqrt(records.length)),
             color: "#fff2df",
-            fillColor: "#ff9a62",
+            fillColor: roadDisruptionCount ? "#ff6d78" : "#ff9a62",
             fillOpacity: .92,
             weight: 2
         });
         const popup = document.createElement("div");
         const title = document.createElement("strong");
-        title.textContent = "Historical landslide and rainfall data — " + state;
+        title.textContent = "Historical landslide and road-impact data — " + state;
         const note = document.createElement("p");
         note.textContent = String(properties.location_precision ||
-            "Approximate state-level reference; not an event location.");
+            "Approximate state reference; not the event location or blocked road.") +
+            ". Historical records only; they do not indicate a current closure.";
         const list = document.createElement("ul");
         records.forEach(function (record) {
             const data = record.data || {};
             const date = data.Date || data["Date / Period"] || "";
             const district = data.District || data["District / Affected Region"] || "";
-            const details = data["Location / road"] || data["Roads / Transport Impact"] ||
+            const location = data["Location / road"] || "";
+            const impact = data["Road blocked / affected"] || data["Roads / Transport Impact"] ||
                 data["Common Rainfall-Related Impacts"] ||
                 data["Important affected districts/regions by landslide"] ||
                 data["Main Affected Districts / Regions"] || "";
@@ -248,14 +251,21 @@
             item.textContent = [
                 date,
                 district,
-                details,
+                location,
+                impact,
                 deaths,
-                record.source_file ? "Source: " + record.source_file : ""
+                record.source_file
+                    ? "Source: " + record.source_file +
+                        (record.row_number ? ", row " + record.row_number : "")
+                    : ""
             ].filter(Boolean).join(" · ");
             list.appendChild(item);
         });
         popup.append(title, note, list);
-        marker.bindPopup(popup).bindTooltip(state + " · " + records.length + " CSV records");
+        marker.bindPopup(popup).bindTooltip(
+            state + " · " + records.length + " historic records · " +
+            roadDisruptionCount + " road/transport impacts"
+        );
         marker.addTo(historyLayer);
     }
 
@@ -270,14 +280,18 @@
             const recordCount = features.reduce(function (total, feature) {
                 return total + Number((feature.properties || {}).record_count || 0);
             }, 0);
+            const roadDisruptionCount = features.reduce(function (total, feature) {
+                return total + Number((feature.properties || {}).road_disruption_count || 0);
+            }, 0);
             historyLoaded = true;
             historyStatus = recordCount
                 ? recordCount + " historical CSV records across " + features.length +
-                    " states · select History to view"
-                : "No historical map records found; run the CSV importer";
+                    " approximate state markers · " + roadDisruptionCount +
+                    " mention road/transport impacts · no live closures"
+                : "No mappable historical event rows found in the supplied CSVs";
         }).catch(function (error) {
             console.warn("Could not load historical CSV map data.", error);
-            historyStatus = "Historical data unavailable; apply database/schema.sql and run the CSV importer";
+            historyStatus = "Historical CSV data unavailable: " + error.message;
         }).finally(function () {
             historyLoadPromise = null;
             renderMapStatus();
@@ -417,7 +431,7 @@
             if (riskBadge) {
                 const risk = data.risk || {};
                 riskBadge.textContent = "Landslide risk: " + String(risk.level || "unknown").toUpperCase() +
-                    (risk.score == null ? "" : " · " + risk.score + "/100");
+                    (risk.score == null ? "" : " · " + risk.score + "/50");
                 riskBadge.dataset.level = risk.level || "unknown";
                 if (revision === locationRevision && risk.level) {
                     drawRiskZone(currentCoordinates.lat, currentCoordinates.lon, risk.level, risk.score);

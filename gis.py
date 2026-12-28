@@ -5,12 +5,12 @@ from fastapi import APIRouter, Depends, Query
 try:
     from .core import current_user, err, haversine_km, rate_limit, require_admin, valid_coords
     from .database import repositories as db
-    from .database.landslide_data import build_history_geojson
+    from .database.landslide_data import build_history_geojson, build_reference_records
     from . import services
 except ImportError:
     from core import current_user, err, haversine_km, rate_limit, require_admin, valid_coords
     from database import repositories as db
-    from database.landslide_data import build_history_geojson
+    from database.landslide_data import build_history_geojson, build_reference_records
     import services
 
 router = APIRouter(prefix="/api/gis", tags=["gis"])
@@ -82,13 +82,7 @@ def geo_alerts(
 
 @router.get("/geojson/history", dependencies=[Depends(current_user)])
 def geo_historical_landslide_data():
-    rows = db.rows(
-        "landslide_reference_records",
-        columns="source_file,data,state,latitude,longitude,location_precision",
-        limit=1000,
-        descending=False,
-    )
-    return build_history_geojson(rows)
+    return build_history_geojson(build_reference_records())
 
 @router.get("/geojson/places", dependencies=[rate_limit(10, 60)])
 def geo_places(
