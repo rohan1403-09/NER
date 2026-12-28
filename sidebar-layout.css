@@ -69,29 +69,338 @@
     transform: none !important;
 }
 
-@media (max-width: 560px) {
-    .dashboard-section { padding-left: 90px !important; padding-right: 108px !important; }
-    .dashboard-nav {
-        left: 8px !important;
-        width: 68px !important;
-        grid-template-rows: repeat(4, 58px) !important;
-        gap: 8px !important;
-        padding: 8px 5px !important;
+@media (max-width: 700px) {
+    html {
+        background-attachment: scroll !important;
+        background-position: center top !important;
     }
-    .dashboard-nav button {
-        min-height: 58px !important;
-        height: 58px !important;
-        font-size: .62rem !important;
+
+    .signin-section {
+        min-height: 100vh;
+        min-height: 100svh;
+        align-items: stretch !important;
+        padding: max(24px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)) !important;
+        text-align: left !important;
     }
+
+    .border-glow-card {
+        overflow: hidden;
+        transform: none;
+    }
+
+    .border-glow-card::before,
+    .border-glow-card::after,
+    .border-glow-card > .edge-light {
+        display: none !important;
+    }
+
+    .true-focus .tf-word {
+        filter: none !important;
+        transition: none !important;
+    }
+
+    .true-focus .tf-frame {
+        display: none !important;
+    }
+
+    .welcome-heading {
+        font-size: clamp(1.45rem, 7vw, 1.9rem) !important;
+    }
+
+    .aware-text,
+    .prepared-text {
+        font-size: clamp(1.3rem, 6.4vw, 1.8rem) !important;
+        overflow-wrap: anywhere;
+    }
+
+    .signin-content {
+        width: 100% !important;
+        max-width: 480px;
+        margin: 24px auto !important;
+        padding: 22px 18px !important;
+        border: 1px solid rgba(255, 255, 255, .22) !important;
+        border-radius: 18px;
+        background: rgba(3, 25, 24, .82) !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .signin-fields,
+    .signin-content input {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .signin-content input,
+    .login-form input,
+    .report-form input,
+    .report-form textarea,
+    .report-form select {
+        font-size: 16px;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+        transition: none;
+    }
+
+    .signin-content .submit-field {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .signin-content .submit-button,
+    .signin-content .login-button {
+        flex: 1 1 0;
+        min-height: 46px;
+        margin: 0;
+    }
+
+    .login-section,
+    .otp-section {
+        width: calc(100% - 28px);
+        max-width: 480px;
+        margin: max(24px, 6vh) auto 28px;
+        padding: 24px 18px !important;
+        border: 1px solid rgba(255, 255, 255, .2) !important;
+        border-radius: 18px;
+        background: rgba(3, 25, 24, .94) !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .login-section::before,
+    .otp-section::before {
+        display: none !important;
+    }
+
+    .otp-section .code-slots__row {
+        gap: clamp(4px, 1.5vw, 8px);
+    }
+
+    .otp-section .code-slots__slot {
+        width: clamp(32px, 10vw, 42px);
+        height: 52px;
+    }
+
+    .dashboard-section {
+        width: 100% !important;
+        min-height: 100vh;
+        min-height: 100svh;
+        padding: max(16px, env(safe-area-inset-top)) 12px calc(92px + env(safe-area-inset-bottom)) !important;
+        overflow: visible !important;
+    }
+
+    .dashboard-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .dashboard-brand {
+        flex: 1 1 150px;
+        min-width: 0;
+    }
+
+    .dashboard-user {
+        order: 5;
+        flex: 1 1 100%;
+        max-width: none;
+        margin: 0;
+    }
+
+    .dashboard-header > .login-back-button {
+        margin-left: auto;
+        padding: 8px 10px;
+        font-size: .75rem;
+        white-space: nowrap;
+    }
+
+    .dashboard-intro {
+        margin-top: 24px;
+    }
+
+    .dashboard-heading {
+        font-size: clamp(2rem, 9.5vw, 3rem);
+    }
+
+    .dashboard-tagline {
+        max-width: 100%;
+    }
+
+    .location-search-section {
+        margin-top: 18px;
+    }
+
+    .location-form {
+        border-radius: 14px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .map-card {
+        height: min(58vh, 430px);
+        min-height: 300px;
+        border-radius: 16px;
+        box-shadow: none;
+    }
+
+    .map-controls {
+        top: 8px;
+        left: 8px;
+        max-width: calc(100% - 58px);
+        overflow-x: auto;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .map-layer-button {
+        padding: 8px 9px;
+        font-size: .68rem;
+        white-space: nowrap;
+    }
+
+    .map-fullscreen-button {
+        top: 8px;
+        right: 8px;
+        width: 38px;
+        height: 38px;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .map-status {
+        bottom: 42px;
+        left: 8px;
+        max-width: calc(100% - 16px);
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .map-legend {
+        bottom: 8px;
+        gap: 9px;
+        padding: 10px 8px 8px;
+    }
+
+    .notification-section,
+    .weather-summary,
+    .reports-section,
+    .report-form {
+        background: rgba(2, 20, 19, .82);
+        box-shadow: none;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
     .dashboard-actions {
-        right: 8px !important;
-        width: 92px !important;
-        padding: 8px 4px !important;
-        max-height: calc(100vh - 16px) !important;
-        overflow-y: auto !important;
+        position: static !important;
+        z-index: auto !important;
+        top: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        width: 100% !important;
+        max-width: 860px !important;
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 16px 0 24px !important;
+        padding: 0 !important;
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-auto-rows: auto !important;
+        gap: 6px !important;
+        transform: none !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
     }
+
     .dashboard-actions button {
-        min-height: 96px !important;
-        font-size: .6rem !important;
+        width: 100% !important;
+        min-height: 68px !important;
+        height: auto !important;
+        padding: 4px 2px !important;
+        grid-template-rows: 42px auto !important;
+        align-content: start !important;
+        gap: 4px !important;
+        font-size: clamp(.58rem, 2.4vw, .7rem) !important;
+    }
+
+    .dashboard-actions .action-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .dashboard-nav {
+        position: fixed !important;
+        z-index: 2000 !important;
+        top: auto !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom)) !important;
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        grid-template-rows: none !important;
+        grid-auto-flow: row !important;
+        grid-auto-columns: auto !important;
+        gap: 2px !important;
+        transform: none !important;
+        border: 1px solid rgba(255, 255, 255, .14) !important;
+        border-bottom: 0 !important;
+        border-radius: 16px 16px 0 0 !important;
+        background: rgba(0, 18, 17, .96) !important;
+        box-shadow: 0 -4px 18px rgba(0, 0, 0, .18) !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .dashboard-nav button {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 54px !important;
+        height: 54px !important;
+        padding: 4px 2px !important;
+        display: grid !important;
+        grid-template-rows: 22px auto !important;
+        justify-items: center !important;
+        align-content: center !important;
+        gap: 2px !important;
+        font-size: .64rem !important;
+    }
+
+    .dashboard-nav .rubber-segment__thumb {
+        display: none !important;
+    }
+
+    .signin-content,
+    .login-section,
+    .otp-section,
+    .location-form,
+    .map-card,
+    .notification-section,
+    .weather-summary,
+    .reports-section,
+    .report-form,
+    .dashboard-nav,
+    .map-controls,
+    .map-fullscreen-button,
+    .current-location-button,
+    .dashboard-header > .notification-button,
+    .action-icon {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
     }
 }

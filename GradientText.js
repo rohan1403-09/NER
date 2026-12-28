@@ -9,6 +9,9 @@
         const speed = Math.max(.2, Number(root.dataset.animationSpeed || 8));
         const scale = clamp(Number(root.dataset.scale || 3), 1, 6);
         const glow = clamp(Number(root.dataset.glow || .4), 0, 1);
+        const staticMode = window.matchMedia(
+            "(max-width: 700px), (prefers-reduced-motion: reduce)"
+        ).matches;
         const state = { time: 0, visible: true, raf: 0, last: 0 };
         const label = root.textContent;
         root.textContent = "";
@@ -17,11 +20,18 @@
         const content = document.createElement("span");
         content.className = "gradient-text__content";
         content.textContent = label;
+        inner.appendChild(content);
+        if (staticMode) {
+            root.appendChild(inner);
+            root.style.setProperty("--gt-glow", "0");
+            root.style.setProperty("--gt-gradient", `linear-gradient(90deg, ${colors.join(", ")})`);
+            return;
+        }
         const glowLayer = document.createElement("span");
         glowLayer.className = "gradient-text__glow";
         glowLayer.setAttribute("aria-hidden", "true");
         glowLayer.textContent = label;
-        inner.append(content, glowLayer);
+        inner.appendChild(glowLayer);
         root.appendChild(inner);
         root.style.setProperty("--gt-glow", glow);
 

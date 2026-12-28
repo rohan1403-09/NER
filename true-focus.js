@@ -20,7 +20,9 @@
     const el = document.querySelector(SELECTOR);
     if (!el) return;
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce), (max-width: 700px)"
+    ).matches;
     const words = el.textContent.trim().split(OPTIONS.separator).filter(Boolean);
     if (!words.length) return;
 

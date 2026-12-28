@@ -13,6 +13,58 @@ import auth
 
 
 class LoginOtpTests(unittest.TestCase):
+    def test_registration_without_a_session_uses_supabase_signup_otp(self):
+        response = SimpleNamespace(
+            user=SimpleNamespace(id="user-id", email="user@example.com"),
+            session=None,
+        )
+        client = SimpleNamespace(auth=SimpleNamespace(sign_up=lambda _: response))
+
+        with patch("auth.auth_client", return_value=client), \
+             patch("auth._create_login_challenge") as create_challenge:
+            result = auth.register(
+                auth.Register(
+                    name="Test User",
+                    email="user@example.com",
+                    password="correct-password",
+                    location="Test City",
+                )
+            )
+
+        self.assertEqual(result, {"otpSent": True, "otpFlow": "signup"})
+        create_challenge.assert_not_called()
+
+    def test_registration_with_an_immediate_supabase_session_still_requires_otp(self):
+        user = SimpleNamespace(id="user-id", email="user@example.com")
+        session = SimpleNamespace(access_token="access-token", refresh_token="refresh-token")
+        response = SimpleNamespace(user=user, session=session)
+        client = SimpleNamespace(auth=SimpleNamespace(sign_up=lambda _: response))
+
+        with patch("auth.auth_client", return_value=client), \
+             patch("auth._sync_profile") as sync_profile, \
+             patch("auth._create_login_challenge", return_value="challenge-id") as create_challenge:
+            result = auth.register(
+                auth.Register(
+                    name="Test User",
+                    email="user@example.com",
+                    password="correct-password",
+                    location="Test City",
+                )
+            )
+
+        self.assertEqual(
+            result,
+            {"otpSent": True, "otpFlow": "session", "challengeId": "challenge-id"},
+        )
+        self.assertNotIn("token", result)
+        create_challenge.assert_called_once_with(user, "user@example.com", session)
+        sync_profile.assert_called_once_with(
+            user,
+            fallback_email="user@example.com",
+            name="Test User",
+            location="Test City",
+        )
+
     def test_password_login_returns_only_a_pending_challenge(self):
         response = SimpleNamespace(
             user=SimpleNamespace(id="user-id", email="user@example.com"),

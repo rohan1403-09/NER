@@ -103,11 +103,11 @@ def _session_fernet() -> Fernet:
 
 def _send_login_otp(email: str, code: str) -> None:
     if services._email_provider() == "console":
-        raise RuntimeError("A real email provider must be configured for login verification")
+        raise RuntimeError("A real email provider must be configured for email verification")
     services.send_email(
         email,
-        "Your Trail Sense login verification code",
-        f"Your login verification code is {code}. It expires in 5 minutes. Do not share it.",
+        "Your Trail Sense verification code",
+        f"Your verification code is {code}. It expires in 5 minutes. Do not share it.",
     )
 
 
@@ -143,8 +143,8 @@ def _create_login_challenge(user, email: str, session) -> str:
         _send_login_otp(email, code)
     except RuntimeError as exc:
         db.delete("login_otp_challenges", filters={"user_id": user.id})
-        log.error("Login verification email could not be sent: %s", exc)
-        raise err(503, "Could not send a login verification code. Try again shortly.") from exc
+        log.error("Email verification code could not be sent: %s", exc)
+        raise err(503, "Could not send an email verification code. Try again shortly.") from exc
     return challenge_id
 
 
@@ -193,11 +193,12 @@ def register(b: Register):
     if not response.user:
         raise err(502, "Could not create the account. Try again shortly.")
 
-    session = _user_token(response)
+    session = getattr(response, "session", None)
     if session:
+        challenge_id = _create_login_challenge(response.user, email, session)
         _sync_profile(response.user, fallback_email=email, name=name, location=location)
-        return {"otpSent": False, **session}
-    return {"otpSent": True}
+        return {"otpSent": True, "otpFlow": "session", "challengeId": challenge_id}
+    return {"otpSent": True, "otpFlow": "signup"}
 
 
 @router.post("/login", dependencies=[strict])
@@ -307,8 +308,8 @@ def resend_login_otp(b: LoginOtpResend):
         _send_login_otp(challenge["email"], code)
     except RuntimeError as exc:
         db.delete("login_otp_challenges", filters={"user_id": challenge["user_id"]})
-        log.error("Login verification email could not be resent: %s", exc)
-        raise err(503, "Could not send a login verification code. Try again shortly.") from exc
+        log.error("Email verification code could not be resent: %s", exc)
+        raise err(503, "Could not send an email verification code. Try again shortly.") from exc
     return {"otpSent": True}
 
 

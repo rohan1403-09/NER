@@ -68,7 +68,7 @@
         try {
             const data = await api(path, { method: "POST", json: payload });
             if (data.token) showDashboard(data);
-            else if (data.otpSent) goToOtp(section, payload.email, name, flow, data.challengeId);
+            else if (data.otpSent) goToOtp(section, payload.email, name, data.otpFlow || flow, data.challengeId);
             else throw new Error("Could not start email verification. Try again.");
         } catch (e) {
             formError(form, e.message);

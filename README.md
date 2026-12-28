@@ -1,7 +1,8 @@
 # Trail Sense
 
 Trail Sense is a real-time landslide and road-hazard awareness app. It uses
-Supabase as its only persistent database, an email OTP after password sign-in,
+Supabase as its only persistent database, an email OTP on sign-up and after
+password sign-in,
 and interactive GIS layers for alerts, reports, risk zones, hospitals, and fire
 stations. Signed-in non-admin users can view active alerts and verified reports
 on the map; alert publishing and report review remain admin-only.
@@ -29,7 +30,8 @@ on the map; alert publishing and report review remain admin-only.
      the service-role key to browser JavaScript.
    - `EMAIL_MODE=smtp`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`,
      `EMAIL_PASSWORD`, and `EMAIL_FROM` — `EMAIL_FROM` must be verified by
-     your SMTP provider.
+     your SMTP provider. A real email provider is required when Supabase
+     returns an immediate sign-up session so the app can send its own OTP.
    - `GEOCODER_USER_AGENT` — include a contact email for map search.
 
    Keep `.env` local and out of GitHub. Use GitHub Actions secrets for CI

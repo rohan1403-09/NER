@@ -9,6 +9,7 @@
 
     function showError(message) { error.textContent = message; error.hidden = false; }
     function clearError() { error.textContent = ""; error.hidden = true; }
+    function usesSessionChallenge(flow) { return flow === "login" || flow === "session"; }
     function pendingAuth() {
         const fallback = window.pendingOtp || {};
         try {
@@ -32,7 +33,7 @@
         if (submitting) return;
         if (!/^\d{6}$/.test(code)) { showError("Enter all 6 digits."); return; }
         const auth = pendingAuth();
-        if (auth.flow === "login" ? !auth.challengeId : !auth.email) {
+        if (usesSessionChallenge(auth.flow) ? !auth.challengeId : !auth.email) {
             showError("Start again and request a new code.");
             return;
         }
@@ -41,7 +42,7 @@
         button.disabled = true;
         clearError();
         try {
-            const data = auth.flow === "login"
+            const data = usesSessionChallenge(auth.flow)
                 ? await api("/api/auth/login/otp/verify", {
                     method: "POST",
                     json: { challenge_id: auth.challengeId, otp: code }
@@ -72,14 +73,14 @@
     window.addEventListener("trailsense:otpcomplete", function (event) { verify(event.detail.code); });
     resend.addEventListener("click", async function () {
         const auth = pendingAuth();
-        if (auth.flow === "login" ? !auth.challengeId : !auth.email) {
+        if (usesSessionChallenge(auth.flow) ? !auth.challengeId : !auth.email) {
             showError("Start again to request a new code.");
             return;
         }
         resend.disabled = true;
         clearError();
         try {
-            if (auth.flow === "login") {
+            if (usesSessionChallenge(auth.flow)) {
                 await api("/api/auth/login/otp/resend", {
                     method: "POST",
                     json: { challenge_id: auth.challengeId }

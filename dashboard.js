@@ -659,7 +659,6 @@
                     ? ""
                     : "Read-only map access. Alert publishing and report review are restricted to administrators.";
             }
-            await loadHistoricalReports();
             if (user.role === "admin") openStream();
             if (user.location) locationInput.value = user.location;
 
