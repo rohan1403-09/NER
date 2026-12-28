@@ -5,16 +5,16 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from typing import Any
 
 try:
-    from supabase import Client, create_client
+    from supabase import create_client
 except ImportError:  # pragma: no cover - handled as a deployment configuration error
-    Client = object
     create_client = None
 
 log = logging.getLogger("trailsense.supabase")
 _lock = threading.Lock()
-_client: Client | None = None
+_client: Any | None = None
 
 
 class SupabaseUnavailable(RuntimeError):
@@ -25,7 +25,7 @@ def configured() -> bool:
     return bool(os.getenv("SUPABASE_URL", "").strip() and os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip())
 
 
-def client() -> Client:
+def client() -> Any:
     """Return the singleton service-role client; it is never imported by the frontend."""
     global _client
     if _client is not None:
@@ -43,13 +43,17 @@ def client() -> Client:
     return _client
 
 
-def auth_client() -> Client:
+def auth_client() -> Any:
     """Create an isolated public-key client for one user's Auth request."""
     if create_client is None:
         raise SupabaseUnavailable("The supabase package is not installed")
     url = os.getenv("SUPABASE_URL", "").strip()
     anon_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
-    key = anon_key or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    key = (
+        anon_key
+        if anon_key.startswith("eyJ")
+        else os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
     if not url or not key:
         raise SupabaseUnavailable(
             "SUPABASE_URL and SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY must be configured on the backend"

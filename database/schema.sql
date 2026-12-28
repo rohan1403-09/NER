@@ -152,3 +152,17 @@ drop policy if exists "profile read self" on user_profiles;
 create policy "profile read self" on user_profiles for select using (id = (select auth.uid()) or public.is_admin());
 
 -- Writes are performed by the trusted backend service-role client, which bypasses RLS.
+grant select, insert, update, delete on table
+  public.alerts,
+  public.district_risk,
+  public.environmental_observations,
+  public.landslide_events,
+  public.landslide_predictions,
+  public.landslide_reference_records,
+  public.landslide_signs,
+  public.media,
+  public.messages,
+  public.reports,
+  public.satellite_observations,
+  public.user_profiles
+to service_role;
